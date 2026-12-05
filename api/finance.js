@@ -57,6 +57,12 @@ export default async function handler(req, res) {
       return json(res, 403, { error: "Solo el propietario o un encargado puede registrar movimientos financieros." });
     }
 
+    const closingDate = await sql`SELECT id FROM cash_closings
+      WHERE restaurant_id = ${v.restaurantId}
+        AND closing_date = (COALESCE(${v.occurredAt ?? null}::timestamptz, now()) AT TIME ZONE 'America/Bogota')::date
+      LIMIT 1`;
+    if (closingDate.length) return json(res, 409, { error: "La caja de esa fecha ya fue cerrada. No se pueden agregar movimientos retroactivos." });
+
     const transactionId = randomUUID();
     const statements = [
       sql`INSERT INTO financial_transactions
