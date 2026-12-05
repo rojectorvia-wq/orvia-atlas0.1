@@ -6,6 +6,7 @@ import { json, methodNotAllowed } from "./_lib/http.js";
 const schema = z.object({
   restaurantId: z.string().uuid(),
   closingDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+  openingCashCop: z.number().int().min(0).max(100000000000).default(0),
   countedCashCop: z.number().int().min(0).max(100000000000),
   notes: z.string().trim().max(500).default("")
 });
@@ -28,7 +29,7 @@ export default async function handler(req, res) {
       if (!access.length) return json(res, 403, { error: "No tienes acceso a este restaurante." });
       const closings = await sql`SELECT id, closing_date AS "closingDate",
         cash_income_cop AS "cashIncomeCop", cash_expense_cop AS "cashExpenseCop",
-        expected_cash_cop AS "expectedCashCop", counted_cash_cop AS "countedCashCop",
+        opening_cash_cop AS "openingCashCop", expected_cash_cop AS "expectedCashCop", counted_cash_cop AS "countedCashCop",
         cash_difference_cop AS "cashDifferenceCop",
         non_cash_income_cop AS "nonCashIncomeCop", non_cash_expense_cop AS "nonCashExpenseCop",
         notes, created_at AS "createdAt"
@@ -60,17 +61,18 @@ export default async function handler(req, res) {
         GROUP BY day.closing_date
       ), created AS (
         INSERT INTO cash_closings (
-          restaurant_id, closing_date, cash_income_cop, cash_expense_cop,
+          restaurant_id, closing_date, cash_income_cop, cash_expense_cop, opening_cash_cop,
           expected_cash_cop, counted_cash_cop, cash_difference_cop,
           non_cash_income_cop, non_cash_expense_cop, notes, created_by
         )
-        SELECT ${v.restaurantId}, closing_date, cash_income_cop, cash_expense_cop,
-          cash_income_cop - cash_expense_cop, ${v.countedCashCop},
-          ${v.countedCashCop} - (cash_income_cop - cash_expense_cop),
+        SELECT ${v.restaurantId}, closing_date, cash_income_cop, cash_expense_cop, ${v.openingCashCop},
+          ${v.openingCashCop} + cash_income_cop - cash_expense_cop, ${v.countedCashCop},
+          ${v.countedCashCop} - (${v.openingCashCop} + cash_income_cop - cash_expense_cop),
           non_cash_income_cop, non_cash_expense_cop, ${v.notes}, ${user.userId}
         FROM totals
         RETURNING id, closing_date AS "closingDate", cash_income_cop AS "cashIncomeCop",
-          cash_expense_cop AS "cashExpenseCop", expected_cash_cop AS "expectedCashCop",
+          cash_expense_cop AS "cashExpenseCop", opening_cash_cop AS "openingCashCop",
+          expected_cash_cop AS "expectedCashCop",
           counted_cash_cop AS "countedCashCop", cash_difference_cop AS "cashDifferenceCop",
           non_cash_income_cop AS "nonCashIncomeCop", non_cash_expense_cop AS "nonCashExpenseCop",
           notes, created_at AS "createdAt"
