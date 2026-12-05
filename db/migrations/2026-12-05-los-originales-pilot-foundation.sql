@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS cash_closings (
   closing_date DATE NOT NULL,
   cash_income_cop BIGINT NOT NULL DEFAULT 0 CHECK (cash_income_cop >= 0),
   cash_expense_cop BIGINT NOT NULL DEFAULT 0 CHECK (cash_expense_cop >= 0),
+  opening_cash_cop BIGINT NOT NULL DEFAULT 0 CHECK (opening_cash_cop >= 0),
   expected_cash_cop BIGINT NOT NULL CHECK (expected_cash_cop >= 0),
   counted_cash_cop BIGINT NOT NULL CHECK (counted_cash_cop >= 0),
   cash_difference_cop BIGINT NOT NULL,
@@ -97,7 +98,7 @@ CREATE TABLE IF NOT EXISTS cash_closings (
   created_by TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, closing_date),
-  CHECK (expected_cash_cop = cash_income_cop - cash_expense_cop),
+  CHECK (expected_cash_cop = opening_cash_cop + cash_income_cop - cash_expense_cop),
   CHECK (cash_difference_cop = counted_cash_cop - expected_cash_cop)
 );
 CREATE INDEX IF NOT EXISTS cash_closings_restaurant_date_idx
