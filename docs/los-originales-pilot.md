@@ -1,0 +1,61 @@
+# ORVIA × Los Originales — piloto operativo
+
+## Objetivo
+
+Usar Los Originales como primer restaurante piloto de ORVIA. La integración debe servir también a otros restaurantes; no debe introducir lógica exclusiva del negocio dentro del núcleo compartido.
+
+## Estado de esta entrega
+
+- Se creó una rama de trabajo separada: `feat/los-originales-pilot-foundation`.
+- Se añadió una migración SQL aditiva para menú, inventario, movimientos de inventario y movimientos financieros.
+- La migración NO se ha ejecutado en Neon ni se ha desplegado.
+- Todavía NO existen endpoints de producción para escribir o consultar estas nuevas tablas.
+- Los agentes continúan en modo de análisis; no se les habilitó modificar existencias, registrar dinero ni contactar clientes.
+
+## Modelo de datos añadido
+
+### Menú
+
+`menu_items` guarda productos ofrecidos por cada restaurante, precio en pesos colombianos, descripción y estado activo. Los precios se guardan como enteros COP para evitar errores de redondeo.
+
+### Inventario
+
+`inventory_items` guarda ingrediente o insumo, unidad de medida, saldo, umbral mínimo y costo unitario de referencia. Unidades iniciales admitidas: unidad, gramos, kilogramos, mililitros, litros y porción.
+
+`inventory_movements` conserva el historial de compras, consumos y mermas. La API futura debe actualizar el saldo y registrar el movimiento dentro de una única transacción, bloqueando la fila del insumo para evitar saldos inconsistentes. No se debe permitir que el saldo sea negativo.
+
+### Finanzas
+
+`financial_transactions` registra ingresos y egresos con categoría, descripción, importe COP, medio de pago y fecha del movimiento. Puede relacionar un ingreso con un pedido del mismo restaurante. Los movimientos financieros no deben confundirse con facturación estimada ni con pedidos que todavía no se han entregado o cobrado.
+
+## Reglas de seguridad
+
+1. Cada endpoint debe autenticar al usuario con Clerk.
+2. Cada lectura o escritura debe comprobar la membresía del usuario en el restaurante solicitado.
+3. Nunca aceptar `restaurant_id`, usuario creador o rol desde campos confiables del cliente; derivar el usuario de la sesión y comprobar el restaurante en servidor.
+4. Toda escritura debe dejar un evento de auditoría.
+5. No exponer datos de un restaurante a otro.
+6. Los agentes pueden analizar los datos autorizados, pero no ejecutar cambios financieros ni de inventario sin un flujo de aprobación explícita y auditable.
+7. No guardar claves, contraseñas, datos bancarios ni información personal innecesaria en las tablas nuevas.
+
+## Aplicación de la migración
+
+Aplicar `db/migrations/2026-12-05-los-originales-pilot-foundation.sql` únicamente en una base Neon aislada de Preview/desarrollo, después de `db/schema.sql`. No ejecutarla en producción.
+
+Antes de habilitar el piloto:
+- revisar el SQL en el entorno de desarrollo;
+- comprobar que las tablas e índices existan;
+- implementar endpoints con validación y control de membresía;
+- añadir pruebas unitarias y de integración para permisos, saldos, movimientos duplicados y límites entre restaurantes;
+- ejecutar la suite `npm run check`;
+- verificar el endpoint de salud;
+- probar con datos ficticios y obtener aprobación del propietario antes de cargar datos reales.
+
+## Próxima secuencia de desarrollo
+
+1. API de lectura y gestión del menú.
+2. API de inventario con movimientos transaccionales y alertas de stock bajo.
+3. API de ingresos/egresos y cierre diario.
+4. Conectar LUZ y JOTE a consultas de solo lectura.
+5. Probar el flujo completo con datos ficticios de Los Originales.
+6. Habilitar gradualmente el uso real después de revisar permisos, privacidad, copias de seguridad y pruebas.
