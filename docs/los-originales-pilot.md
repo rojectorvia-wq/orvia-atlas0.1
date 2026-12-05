@@ -9,7 +9,8 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 - Se creó una rama de trabajo separada: `feat/los-originales-pilot-foundation`.
 - Se añadió una migración SQL aditiva para menú, inventario, movimientos de inventario y movimientos financieros.
 - La migración NO se ha ejecutado en Neon ni se ha desplegado.
-- Todavía NO existen endpoints de producción para escribir o consultar estas nuevas tablas.
+- Se añadieron APIs de menú, inventario, movimientos de inventario y finanzas; siguen pendientes las pruebas de integración con Neon Preview.
+- JOTE y LUZ reciben contexto operativo de solo lectura desde las tablas de su restaurante cuando la migración esté instalada.
 - Los agentes continúan en modo de análisis; no se les habilitó modificar existencias, registrar dinero ni contactar clientes.
 
 ## Modelo de datos añadido
@@ -22,11 +23,19 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 
 `inventory_items` guarda ingrediente o insumo, unidad de medida, saldo, umbral mínimo y costo unitario de referencia. Unidades iniciales admitidas: unidad, gramos, kilogramos, mililitros, litros y porción.
 
-`inventory_movements` conserva el historial de compras, consumos y mermas. La API futura debe actualizar el saldo y registrar el movimiento dentro de una única transacción, bloqueando la fila del insumo para evitar saldos inconsistentes. No se debe permitir que el saldo sea negativo.
+`inventory_movements` conserva el historial de compras, consumos y mermas. La API de movimientos actualiza el saldo y registra el movimiento y su auditoría mediante una única sentencia con CTE; impide saldos negativos mediante una condición en la actualización. Este comportamiento debe validarse en Neon Preview antes de uso real.
 
 ### Finanzas
 
 `financial_transactions` registra ingresos y egresos con categoría, descripción, importe COP, medio de pago y fecha del movimiento. Puede relacionar un ingreso con un pedido del mismo restaurante. Los movimientos financieros no deben confundirse con facturación estimada ni con pedidos que todavía no se han entregado o cobrado.
+
+## APIs añadidas
+
+- `api/menu.js`: lectura del menú y creación/edición de productos, con permisos owner/manager y auditoría.
+- `api/inventory.js`: lectura, creación y edición de insumos; la edición y su auditoría son atómicas.
+- `api/inventory-movements.js`: registra compras, consumos y mermas, actualiza existencias y audita el movimiento.
+- `api/finance.js`: lectura de movimientos y totales, además de creación de ingresos/egresos para owner/manager.
+- `api/agents.js`: JOTE recibe existencias y alertas de bajo stock; LUZ recibe movimientos y totales financieros. Ambos solo analizan y no pueden ejecutar escrituras.
 
 ## Reglas de seguridad
 
@@ -54,8 +63,8 @@ Antes de habilitar el piloto:
 ## Próxima secuencia de desarrollo
 
 1. API de lectura y gestión del menú.
-2. API de inventario con movimientos transaccionales y alertas de stock bajo.
-3. API de ingresos/egresos y cierre diario.
-4. Conectar LUZ y JOTE a consultas de solo lectura.
+2. Completar pruebas específicas de APIs y ejecutar la migración en Neon Preview aislado.
+3. Implementar el cierre diario de caja, con desglose por efectivo, transferencia y otros medios.
+4. Integrar la interfaz del menú, inventario y finanzas.
 5. Probar el flujo completo con datos ficticios de Los Originales.
 6. Habilitar gradualmente el uso real después de revisar permisos, privacidad, copias de seguridad y pruebas.
