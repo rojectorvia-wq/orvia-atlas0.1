@@ -5,7 +5,7 @@ import { json, methodNotAllowed } from "./_lib/http.js";
 
 const schema = z.object({
   restaurantId: z.string().uuid(),
-  closingDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+  closingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   openingCashCop: z.number().int().min(0).max(100000000000).default(0),
   countedCashCop: z.number().int().min(0).max(100000000000),
   notes: z.string().trim().max(500).default("")
