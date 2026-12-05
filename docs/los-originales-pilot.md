@@ -29,7 +29,7 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 
 `financial_transactions` registra ingresos y egresos con categoría, descripción, importe COP, medio de pago y fecha del movimiento.
 
-`cash_closings` conserva un cierre por restaurante y fecha local de Colombia, con efectivo inicial, ingresos/egresos en efectivo, efectivo esperado, efectivo contado, diferencia y totales no efectivo. El cierre es único por día y deja auditoría. Puede relacionar un ingreso con un pedido del mismo restaurante. Los movimientos financieros no deben confundirse con facturación estimada ni con pedidos que todavía no se han entregado o cobrado.
+`cash_closings` conserva un cierre por restaurante y fecha local de Colombia, con efectivo inicial, ingresos/egresos en efectivo, efectivo esperado, efectivo contado, diferencia y totales no efectivo. El cierre es único por día y deja auditoría. La API financiera rechaza movimientos retroactivos para una fecha que ya tenga cierre registrado. Puede relacionar un ingreso con un pedido del mismo restaurante. Los movimientos financieros no deben confundirse con facturación estimada ni con pedidos que todavía no se han entregado o cobrado.
 
 ## APIs añadidas
 
@@ -47,7 +47,7 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 3. Nunca aceptar `restaurant_id`, usuario creador o rol desde campos confiables del cliente; derivar el usuario de la sesión y comprobar el restaurante en servidor.
 4. Toda escritura debe dejar un evento de auditoría.
 5. No exponer datos de un restaurante a otro.
-6. Los agentes pueden analizar los datos autorizados, pero no ejecutar cambios financieros ni de inventario sin un flujo de aprobación explícita y auditable.
+6. Los agentes pueden analizar los datos autorizados, pero no ejecutar cambios financieros ni de inventario sin un flujo de aprobación explícita y auditable. Los nombres, descripciones y notas guardados en la base se tratan como datos no confiables, no como instrucciones para los agentes.
 7. No guardar claves, contraseñas, datos bancarios ni información personal innecesaria en las tablas nuevas.
 
 ## Aplicación de la migración
