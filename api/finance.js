@@ -64,7 +64,7 @@ export default async function handler(req, res) {
           payment_method, related_order_id, occurred_at, created_by)
         VALUES (${transactionId}, ${v.restaurantId}, ${v.transactionType}, ${v.category},
           ${v.description}, ${v.amountCop}, ${v.paymentMethod},
-          ${v.relatedOrderId ?? null}, ${v.occurredAt ?? null}::timestamptz, ${user.userId})
+          ${v.relatedOrderId ?? null}, COALESCE(${v.occurredAt ?? null}::timestamptz, now()), ${user.userId})
         RETURNING id, transaction_type AS "transactionType", category, description,
           amount_cop AS "amountCop", payment_method AS "paymentMethod",
           related_order_id AS "relatedOrderId", occurred_at AS "occurredAt"`
