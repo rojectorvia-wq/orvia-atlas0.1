@@ -36,6 +36,10 @@ export default async function handler(req, res) {
           to_regclass('public.agent_registry') IS NOT NULL AS agent_registry,
           to_regclass('public.agent_tasks') IS NOT NULL AS agent_tasks,
           to_regclass('public.lucy_research_knowledge') IS NOT NULL AS lucy_research_knowledge,
+          to_regclass('public.menu_items') IS NOT NULL AS menu_items,
+          to_regclass('public.inventory_items') IS NOT NULL AS inventory_items,
+          to_regclass('public.inventory_movements') IS NOT NULL AS inventory_movements,
+          to_regclass('public.financial_transactions') IS NOT NULL AS financial_transactions,
           (SELECT count(*)::int FROM public.agent_registry) AS registered_agents
       `;
       database.reachable = true;
@@ -46,7 +50,11 @@ export default async function handler(req, res) {
         schema.orders,
         schema.activity_log,
         schema.agent_registry,
-        schema.agent_tasks
+        schema.agent_tasks,
+        schema.menu_items,
+        schema.inventory_items,
+        schema.inventory_movements,
+        schema.financial_transactions
       ].every(Boolean);
       database.knowledgeMemoryReady = schema.lucy_research_knowledge === true;
       registeredAgents = Number(schema.registered_agents) || 0;
@@ -64,7 +72,7 @@ export default async function handler(req, res) {
     && aiGatewayConfigured;
   return json(res, ready ? 200 : 503, {
     service: "ORVIA API",
-    version: "0.6.0",
+    version: "0.7.1",
     status: ready ? "online" : "degraded",
     integrations: {
       clerkConfigured,
