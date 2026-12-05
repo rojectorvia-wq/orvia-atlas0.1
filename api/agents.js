@@ -91,6 +91,44 @@ async function generateAgentReply({ token, model, agent, message, budget, usageL
   }
 }
 
+async function loadOperationalContext(sql, agentId, restaurantId) {
+  if (agentId === "jote") {
+    try {
+      const items = await sql`SELECT name, unit, quantity, minimum_quantity AS "minimumQuantity",
+        unit_cost_cop AS "unitCostCop", is_active AS "isActive",
+        (quantity <= minimum_quantity) AS "lowStock"
+        FROM inventory_items WHERE restaurant_id = ${restaurantId}
+        ORDER BY (quantity <= minimum_quantity) DESC, name ASC LIMIT 100`;
+      return { type: "inventory_read_only", available: true, itemCount: items.length, items };
+    } catch (error) {
+      if (error?.code === "42P01") return { type: "inventory_read_only", available: false, reason: "La estructura de inventario aún no está instalada en este entorno." };
+      throw error;
+    }
+  }
+  if (agentId === "luz") {
+    try {
+      const [totals, transactions] = await Promise.all([
+        sql`SELECT
+          COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'income' AND (occurred_at AT TIME ZONE 'America/Bogota')::date = (now() AT TIME ZONE 'America/Bogota')::date), 0)::bigint AS "todayIncomeCop",
+          COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'expense' AND (occurred_at AT TIME ZONE 'America/Bogota')::date = (now() AT TIME ZONE 'America/Bogota')::date), 0)::bigint AS "todayExpenseCop",
+          COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'income'), 0)::bigint AS "allIncomeCop",
+          COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'expense'), 0)::bigint AS "allExpenseCop"
+          FROM financial_transactions WHERE restaurant_id = ${restaurantId}`,
+        sql`SELECT transaction_type AS "transactionType", category, description,
+          amount_cop AS "amountCop", payment_method AS "paymentMethod",
+          occurred_at AS "occurredAt"
+          FROM financial_transactions WHERE restaurant_id = ${restaurantId}
+          ORDER BY occurred_at DESC LIMIT 30`
+      ]);
+      return { type: "finance_read_only", available: true, timezone: "America/Bogota", totals: totals[0], transactions };
+    } catch (error) {
+      if (error?.code === "42P01") return { type: "finance_read_only", available: false, reason: "La estructura financiera aún no está instalada en este entorno." };
+      throw error;
+    }
+  }
+  return null;
+}
+
 function safeGatewayError(error) {
   if (error?.code === "MODEL_BUDGET_EXCEEDED") return { status: 429, code: "MODEL_BUDGET_EXCEEDED", message: "La consulta supera los límites de uso permitidos." };
   if (error?.name === "AbortError") return { status: 504, code: "AI_TIMEOUT", message: "El agente tardó demasiado. Inténtalo de nuevo." };
@@ -165,9 +203,12 @@ export default async function handler(req, res) {
           } catch { /* La memoria puede no estar migrada en este entorno. */ }
         }
       }
-      const prompt = agentId === "lucy"
-        ? JSON.stringify({ consulta: message, conocimientoPrevioAprobado: priorKnowledge, fuentesExternas: research.sources })
-        : message;
+      const operationalContext = await loadOperationalContext(sql, agentId, restaurantId);
+      const prompt = JSON.stringify({
+        consulta: message,
+        ...(agentId === "lucy" ? { conocimientoPrevioAprobado: priorKnowledge, fuentesExternas: research.sources } : {}),
+        ...(operationalContext ? { datosOperativosAutorizados: operationalContext } : {})
+      });
       const result = await generateAgentReply({ token, model, agent, message: prompt, budget: modelBudget, usageLedger: modelUsage });
       await sql`UPDATE agent_tasks SET status = 'completed', result = ${JSON.stringify({ answer: result.answer, usage: result.usage, modelBudget: modelBudget.snapshot(), modelUsage: modelUsage.snapshot(), modelUsageSummary: modelUsage.summary() })}::jsonb, updated_at = now() WHERE id = ${taskId} AND restaurant_id = ${restaurantId}`;
       await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail) VALUES (${restaurantId}, ${user.userId}, 'agent.analysis.completed', ${JSON.stringify({ agentId, taskId })}::jsonb)`;
