@@ -204,11 +204,11 @@ export default async function handler(req, res) {
         }
       }
       const operationalContext = await loadOperationalContext(sql, agentId, restaurantId);
-      const prompt = JSON.stringify({
-        consulta: message,
-        ...(agentId === "lucy" ? { conocimientoPrevioAprobado: priorKnowledge, fuentesExternas: research.sources } : {}),
-        ...(operationalContext ? { datosOperativosAutorizados: operationalContext } : {})
-      });
+      const prompt = agentId === "lucy"
+        ? JSON.stringify({ consulta: message, conocimientoPrevioAprobado: priorKnowledge, fuentesExternas: research.sources })
+        : operationalContext
+          ? JSON.stringify({ consulta: message, datosOperativosAutorizados: operationalContext })
+          : message;
       const result = await generateAgentReply({ token, model, agent, message: prompt, budget: modelBudget, usageLedger: modelUsage });
       await sql`UPDATE agent_tasks SET status = 'completed', result = ${JSON.stringify({ answer: result.answer, usage: result.usage, modelBudget: modelBudget.snapshot(), modelUsage: modelUsage.snapshot(), modelUsageSummary: modelUsage.summary() })}::jsonb, updated_at = now() WHERE id = ${taskId} AND restaurant_id = ${restaurantId}`;
       await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail) VALUES (${restaurantId}, ${user.userId}, 'agent.analysis.completed', ${JSON.stringify({ agentId, taskId })}::jsonb)`;
