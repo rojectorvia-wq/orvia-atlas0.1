@@ -27,7 +27,9 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 
 ### Finanzas
 
-`financial_transactions` registra ingresos y egresos con categoría, descripción, importe COP, medio de pago y fecha del movimiento. Puede relacionar un ingreso con un pedido del mismo restaurante. Los movimientos financieros no deben confundirse con facturación estimada ni con pedidos que todavía no se han entregado o cobrado.
+`financial_transactions` registra ingresos y egresos con categoría, descripción, importe COP, medio de pago y fecha del movimiento.
+
+`cash_closings` conserva un cierre por restaurante y fecha local de Colombia, con efectivo inicial, ingresos/egresos en efectivo, efectivo esperado, efectivo contado, diferencia y totales no efectivo. El cierre es único por día y deja auditoría. Puede relacionar un ingreso con un pedido del mismo restaurante. Los movimientos financieros no deben confundirse con facturación estimada ni con pedidos que todavía no se han entregado o cobrado.
 
 ## APIs añadidas
 
@@ -35,6 +37,7 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 - `api/inventory.js`: lectura, creación y edición de insumos; la edición y su auditoría son atómicas.
 - `api/inventory-movements.js`: registra compras, consumos y mermas, actualiza existencias y audita el movimiento.
 - `api/finance.js`: lectura de movimientos y totales, además de creación de ingresos/egresos para owner/manager.
+- `api/cash-close.js`: calcula el efectivo esperado del día en zona horaria America/Bogota, registra el efectivo inicial y contado, calcula diferencias y evita cierres duplicados.
 - `api/agents.js`: JOTE recibe existencias y alertas de bajo stock; LUZ recibe movimientos y totales financieros. Ambos solo analizan y no pueden ejecutar escrituras.
 
 ## Reglas de seguridad
@@ -64,7 +67,7 @@ Antes de habilitar el piloto:
 
 1. API de lectura y gestión del menú.
 2. Completar pruebas específicas de APIs y ejecutar la migración en Neon Preview aislado.
-3. Implementar el cierre diario de caja, con desglose por efectivo, transferencia y otros medios.
+3. Completar y validar el cierre diario de caja, incluida la conciliación de efectivo inicial, efectivo esperado y efectivo contado.
 4. Integrar la interfaz del menú, inventario y finanzas.
 5. Probar el flujo completo con datos ficticios de Los Originales.
 6. Habilitar gradualmente el uso real después de revisar permisos, privacidad, copias de seguridad y pruebas.
