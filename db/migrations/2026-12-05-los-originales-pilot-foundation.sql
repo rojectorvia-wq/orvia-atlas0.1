@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS financial_transactions (
   created_by TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   FOREIGN KEY (restaurant_id, related_order_id)
-    REFERENCES orders (restaurant_id, id) ON DELETE SET NULL
+    REFERENCES orders (restaurant_id, id) ON DELETE RESTRICT
 );
 CREATE INDEX IF NOT EXISTS financial_transactions_restaurant_date_idx
   ON financial_transactions (restaurant_id, occurred_at DESC);
