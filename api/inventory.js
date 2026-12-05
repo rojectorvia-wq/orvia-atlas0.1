@@ -76,18 +76,22 @@ export default async function handler(req, res) {
     const access = await member(sql, v.restaurantId, user.userId);
     if (!access) return json(res, 403, { error: "No tienes acceso a este restaurante." });
     if (!["owner", "manager"].includes(access.role)) return json(res, 403, { error: "Solo el propietario o un encargado puede modificar el inventario." });
-    const updated = await sql`UPDATE inventory_items SET
-      name = COALESCE(${v.name ?? null}, name),
-      minimum_quantity = COALESCE(${v.minimumQuantity ?? null}, minimum_quantity),
-      unit_cost_cop = COALESCE(${v.unitCostCop ?? null}, unit_cost_cop),
-      is_active = COALESCE(${v.isActive ?? null}, is_active), updated_at = now()
-      WHERE id = ${v.itemId} AND restaurant_id = ${v.restaurantId}
-      RETURNING id, name, unit, quantity, minimum_quantity AS "minimumQuantity",
-        unit_cost_cop AS "unitCostCop", is_active AS "isActive"`;
+    const result = await sql.transaction([
+      sql`UPDATE inventory_items SET
+        name = COALESCE(${v.name ?? null}, name),
+        minimum_quantity = COALESCE(${v.minimumQuantity ?? null}, minimum_quantity),
+        unit_cost_cop = COALESCE(${v.unitCostCop ?? null}, unit_cost_cop),
+        is_active = COALESCE(${v.isActive ?? null}, is_active), updated_at = now()
+        WHERE id = ${v.itemId} AND restaurant_id = ${v.restaurantId}
+        RETURNING id, name, unit, quantity, minimum_quantity AS "minimumQuantity",
+          unit_cost_cop AS "unitCostCop", is_active AS "isActive"`,
+      sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
+        SELECT ${v.restaurantId}, ${user.userId}, 'inventory.item_updated',
+          ${JSON.stringify({ itemId: v.itemId })}::jsonb
+        WHERE EXISTS (SELECT 1 FROM inventory_items WHERE id = ${v.itemId} AND restaurant_id = ${v.restaurantId})`
+    ]);
+    const updated = result[0];
     if (!updated.length) return json(res, 404, { error: "Insumo no encontrado." });
-    await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
-      VALUES (${v.restaurantId}, ${user.userId}, 'inventory.item_updated',
-        ${JSON.stringify({ itemId: v.itemId })}::jsonb)`;
     return json(res, 200, { item: updated[0] });
   } catch (error) {
     const missingDb = error?.message === "DATABASE_URL_NOT_CONFIGURED";
