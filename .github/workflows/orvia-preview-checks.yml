@@ -9,6 +9,7 @@ on:
       - orvia-0.6-impulso
       - feat/orvia-cost-guardrails-0.6
       - feat/orvia-ai-core-0.7
+      - feat/los-originales-pilot-foundation
   pull_request:
     branches:
       - orvia-0.2-nebula
@@ -16,6 +17,7 @@ on:
       - orvia-0.5-autopiloto
       - orvia-0.6-impulso
       - feat/orvia-cost-guardrails-0.6
+      - feat/orvia-ai-core-0.7
 
 jobs:
   validation:
