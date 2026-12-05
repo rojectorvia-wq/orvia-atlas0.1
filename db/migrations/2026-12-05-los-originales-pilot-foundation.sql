@@ -81,4 +81,26 @@ CREATE INDEX IF NOT EXISTS financial_transactions_restaurant_date_idx
 CREATE INDEX IF NOT EXISTS financial_transactions_restaurant_type_date_idx
   ON financial_transactions (restaurant_id, transaction_type, occurred_at DESC);
 
+
+CREATE TABLE IF NOT EXISTS cash_closings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  closing_date DATE NOT NULL,
+  cash_income_cop BIGINT NOT NULL DEFAULT 0 CHECK (cash_income_cop >= 0),
+  cash_expense_cop BIGINT NOT NULL DEFAULT 0 CHECK (cash_expense_cop >= 0),
+  expected_cash_cop BIGINT NOT NULL CHECK (expected_cash_cop >= 0),
+  counted_cash_cop BIGINT NOT NULL CHECK (counted_cash_cop >= 0),
+  cash_difference_cop BIGINT NOT NULL,
+  non_cash_income_cop BIGINT NOT NULL DEFAULT 0 CHECK (non_cash_income_cop >= 0),
+  non_cash_expense_cop BIGINT NOT NULL DEFAULT 0 CHECK (non_cash_expense_cop >= 0),
+  notes TEXT NOT NULL DEFAULT '' CHECK (char_length(notes) <= 500),
+  created_by TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, closing_date),
+  CHECK (expected_cash_cop = cash_income_cop - cash_expense_cop),
+  CHECK (cash_difference_cop = counted_cash_cop - expected_cash_cop)
+);
+CREATE INDEX IF NOT EXISTS cash_closings_restaurant_date_idx
+  ON cash_closings (restaurant_id, closing_date DESC);
+
 COMMIT;
