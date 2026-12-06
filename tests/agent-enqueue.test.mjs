@@ -53,13 +53,17 @@ test("enqueue creates only a queued analysis task and does not execute actions",
   assert.ok(insert.values.includes("11111111-1111-4111-8111-111111111111"));
 });
 
-test("staff is rejected from LUZ before rate-limit or task insertion", async () => {
-  activeUserId = "staff-a"; memberRole = "staff"; queries.length = 0;
-  const res = response();
-  await handler({ method: "POST", headers: {}, body: { ...baseBody, agentId: "luz", idempotencyKey: "request-key-000002" } }, res);
-  assert.equal(res.statusCode, 403);
-  assert.equal(queries.some(q => q.statement.includes("SELECT count(*)::int AS total")), false);
-  assert.equal(queries.some(q => q.statement.includes("INSERT INTO agent_tasks")), false);
+test("staff is rejected from privileged LUZ and JOTE agents before rate-limit or task insertion", async () => {
+  activeUserId = "staff-a"; memberRole = "staff";
+  for (const [agentId, idempotencyKey] of [["luz", "request-key-000002"], ["jote", "request-key-000003"]]) {
+    queries.length = 0;
+    const res = response();
+    await handler({ method: "POST", headers: {}, body: { ...baseBody, agentId, idempotencyKey } }, res);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, "AGENT_ROLE_FORBIDDEN");
+    assert.equal(queries.some(q => q.statement.includes("SELECT count(*)::int AS total")), false);
+    assert.equal(queries.some(q => q.statement.includes("INSERT INTO agent_tasks")), false);
+  }
 });
 
 test("a user without membership cannot enqueue for another restaurant", async () => {
