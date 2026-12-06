@@ -261,6 +261,9 @@ export default async function handler(req, res) {
       const result = await generateAgentReply({ token, model, agent, message: prompt, budget: modelBudget, usageLedger: modelUsage });
       await sql`UPDATE agent_tasks SET status = 'completed', result = ${JSON.stringify({ answer: result.answer, usage: result.usage, modelBudget: modelBudget.snapshot(), modelUsage: modelUsage.snapshot(), modelUsageSummary: modelUsage.summary() })}::jsonb, updated_at = now() WHERE id = ${taskId} AND restaurant_id = ${restaurantId}`;
       await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail) VALUES (${restaurantId}, ${user.userId}, 'agent.analysis.completed', ${JSON.stringify({ agentId, taskId })}::jsonb)`;
+      await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
+        VALUES (${restaurantId}, ${user.userId}, 'recommendation.generated',
+          ${JSON.stringify({ agentId, taskId, title: agent.name + " · recomendación", summary: result.answer.trim().slice(0, 500), executionStatus: "not_executed" })}::jsonb)`;
       return json(res, 200, { taskId, agentId, agentName: agent.name, status: "completed", answer: result.answer, usage: result.usage, research: { attempted: research.attempted, available: research.available, reason: research.reason, sources: research.sources.map(({ title, url, publishedDate }) => ({ title, url, publishedDate })), priorKnowledgeUsed: priorKnowledge.length }, actionsExecuted: false });
     } catch (error) {
       const safe = safeGatewayError(error);
