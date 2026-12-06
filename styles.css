@@ -61,3 +61,6 @@
 .recipe-ingredient small{font-size:9px;color:#8195b0}
 .recipe-ingredient input{max-width:105px}
 @media(max-width:760px){.module-form{grid-template-columns:1fr}.recipe-ingredients{grid-template-columns:1fr}.menu-admin-row{align-items:flex-start;flex-direction:column}.menu-admin-row>.button{align-self:flex-start}}
+
+/* Formularios administrativos del piloto */
+.module-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:13px;padding:16px 0}.module-form label{display:flex;flex-direction:column;gap:7px;color:var(--muted);font-size:12px}.module-form input,.module-form select,.module-form textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);padding:10px;font:inherit}.module-form button{align-self:end;min-height:40px}

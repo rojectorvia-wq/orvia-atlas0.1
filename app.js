@@ -113,6 +113,7 @@
     if (name === "menu") renderMenuManagement();
     if (name === "pos") renderPointOfSale();
     if (name === "cash") renderCashManagement();
+    if (name === "purchases") renderSuppliers();
   }
   function openOrderDialog() { $("#order-dialog").showModal(); }
   function closeOrderDialog() { $("#order-dialog").close(); }
@@ -393,10 +394,10 @@
   // ORVIA 0.2 — Nébula: módulos ampliados de demostración.
   const extraModules = [
     ["pos","Punto de venta","＄"],["cash","Caja y cierre","▣"],["menu","Menú y recetas","☷"],["finance","Finanzas","◈"],["inventory","Inventario","▦"],["alerts","Alertas","!"],["marketing","Marketing","✦"],
-    ["customers","Clientes","♙"],["purchases","Compras","⇄"],["staff","Personal","♧"],
+    ["customers","Clientes","♙"],["purchases","Proveedores","⇄"],["staff","Personal","♧"],
     ["restaurant","Restaurante","⌂"],["analytics","Analítica","⌁"],["settings","Configuración","⚙"]
   ];
-  const moduleNames = {pos:"Punto de venta",cash:"Caja y cierre",menu:"Menú y recetas",finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Compras",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
+  const moduleNames = {pos:"Punto de venta",cash:"Caja y cierre",menu:"Menú y recetas",finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Proveedores",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
   const nav = $(".nav");
   const main = $(".main");
   extraModules.forEach(([id,label,icon])=>{
@@ -441,6 +442,33 @@
     const data=await response.json();
     if(!response.ok) throw new Error(data.error || "No se pudo completar la operación.");
     return data;
+  }
+  async function renderSuppliers(){
+    const root=$("#module-purchases");
+    if(DEMO_MODE){root.innerHTML='<div class="notice"><span>ⓘ</span><p>Directorio de proveedores de demostración: no guarda datos reales.</p></div><section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para gestionar sus proveedores.</div></section>';return;}
+    if(!activeRestaurantId||!clerkInstance){root.innerHTML='<section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para gestionar proveedores.</div></section>';return;}
+    root.innerHTML='<section class="panel"><div class="empty">Consultando proveedores…</div></section>';
+    try{
+      const data=await restaurantApi("/api/suppliers?restaurantId="+encodeURIComponent(activeRestaurantId));
+      const suppliers=Array.isArray(data.suppliers)?data.suppliers:[];
+      const canManage=["owner","manager"].includes(activeRestaurantRole);
+      root.innerHTML='<div class="notice"><span>ⓘ</span><p><b>Directorio de proveedores.</b> Guarda contactos por restaurante. Esta versión no genera pedidos de compra ni pagos automáticos.</p></div>'+
+        '<div class="stats-grid">'+moduleCard("PROVEEDORES",suppliers.length,"Registrados")+moduleCard("ACTIVOS",suppliers.filter(s=>s.isActive).length,"Disponibles para compras")+moduleCard("INACTIVOS",suppliers.filter(s=>!s.isActive).length,"Conservados en el historial")+'</div>'+
+        (canManage?'<section class="panel"><div class="panel-heading"><div><h3>Registrar proveedor</h3><p>Los datos de contacto son opcionales.</p></div></div><form id="supplier-create-form" class="module-form"><label>Nombre comercial<input name="name" required minlength="2" maxlength="120" placeholder="Distribuidora Central"></label><label>Persona de contacto<input name="contactName" maxlength="100"></label><label>Teléfono<input name="phone" maxlength="30"></label><label>Correo electrónico<input name="email" type="email" maxlength="254"></label><label>Notas<textarea name="notes" maxlength="500" rows="2"></textarea></label><button class="button primary" type="submit">Guardar proveedor</button></form></section>':'')+
+        '<section class="panel"><div class="panel-heading"><div><h3>Proveedores registrados</h3><p>Información aislada por restaurante.</p></div><button class="button subtle" id="supplier-refresh">Actualizar</button></div>'+
+        (suppliers.length?'<div class="menu-admin-list">'+suppliers.map(s=>'<article class="menu-admin-row"><div class="menu-admin-main"><b>'+escapeHtml(s.name)+'</b><small>'+escapeHtml(s.contactName||"Sin contacto asignado")+' · '+escapeHtml(s.phone||"Sin teléfono")+'</small><small>'+escapeHtml(s.email||"Sin correo")+'</small>'+(s.notes?'<small>'+escapeHtml(s.notes)+'</small>':'')+'</div><span class="status '+(s.isActive?'done':'')+'">'+(s.isActive?'Activo':'Inactivo')+'</span>'+(canManage?'<button class="button subtle" type="button" data-supplier-toggle="'+escapeHtml(s.id)+'" data-active="'+String(s.isActive)+'">'+(s.isActive?'Desactivar':'Activar')+'</button>':'')+'</article>').join("")+'</div>':'<div class="empty">Aún no hay proveedores. Registra el primero para comenzar.</div>')+'</section>';
+      $("#supplier-refresh").addEventListener("click",renderSuppliers);
+      $("#supplier-create-form")?.addEventListener("submit",async event=>{
+        event.preventDefault();const f=new FormData(event.currentTarget);
+        const payload={restaurantId:activeRestaurantId,name:String(f.get("name")).trim(),contactName:String(f.get("contactName")||"").trim(),phone:String(f.get("phone")||"").trim(),email:String(f.get("email")||"").trim(),notes:String(f.get("notes")||"").trim()};
+        try{await restaurantApi("/api/suppliers",{method:"POST",body:JSON.stringify(payload)});notify("Proveedor guardado.");await renderSuppliers();}
+        catch(error){notify(error.message||"No se pudo guardar el proveedor.");}
+      });
+      root.querySelectorAll("[data-supplier-toggle]").forEach(button=>button.addEventListener("click",async()=>{
+        try{await restaurantApi("/api/suppliers",{method:"PATCH",body:JSON.stringify({restaurantId:activeRestaurantId,supplierId:button.dataset.supplierToggle,isActive:button.dataset.active!=="true"})});notify("Estado del proveedor actualizado.");await renderSuppliers();}
+        catch(error){notify(error.message||"No se pudo actualizar el proveedor.");}
+      }));
+    }catch(error){root.innerHTML='<section class="panel"><div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudieron consultar los proveedores.")+'</div><button class="button subtle" id="supplier-retry">Reintentar</button></section>';$("#supplier-retry").addEventListener("click",renderSuppliers);}
   }
   async function renderCashManagement(){
     const root=$("#module-cash");

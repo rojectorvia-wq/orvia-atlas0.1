@@ -88,3 +88,8 @@ Antes de habilitar el piloto:
 4. Validar visualmente y mediante pruebas de navegador el punto de venta, el menú, las recetas y los permisos con una sesión real de propietario y otra de personal.
 5. Probar el flujo completo con datos ficticios de Los Originales.
 6. Habilitar gradualmente el uso real solo después de la revisión del propietario y de superar las pruebas.
+
+
+## Proveedores
+
+La migración `2026-12-08-suppliers.sql` crea un directorio de proveedores aislado por restaurante. La API permite consultar a cualquier miembro y crear, editar datos de contacto o activar/desactivar solo al propietario o encargado. Cada cambio se audita. El módulo de interfaz se llama `Proveedores`; en esta etapa no crea órdenes de compra, registra facturas ni programa pagos.
