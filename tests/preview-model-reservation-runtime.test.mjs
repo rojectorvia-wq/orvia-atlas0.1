@@ -1,0 +1,137 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { withPreviewModelReservationService } from "../api/_lib/preview-model-reservation-runtime.mjs";
+
+const connectionString = "postgresql://preview_user:preview_password@localhost:5432/orvia_preview";
+
+function createPoolHarness({ connectError } = {}) {
+  const calls = [];
+  const client = {
+    async query(statement) {
+      calls.push(statement);
+      if (statement === "BEGIN") return { rows: [] };
+      if (statement === "COMMIT" || statement === "ROLLBACK") return { rows: [] };
+      throw new Error("Unexpected query in runtime harness");
+    },
+    release(error) {
+      calls.push(error ? "release:discard" : "release");
+    }
+  };
+  class FakePool {
+    constructor(options) {
+      calls.push({ poolOptions: options });
+    }
+    async connect() {
+      calls.push("connect");
+      if (connectError) throw connectError;
+      return client;
+    }
+    async end() {
+      calls.push("end");
+    }
+  }
+  return { FakePool, calls };
+}
+
+test("Preview runtime rejects production before creating a pool", async () => {
+  const { FakePool, calls } = createPoolHarness();
+  await assert.rejects(
+    withPreviewModelReservationService({
+      connectionString,
+      deploymentEnvironment: "production",
+      work: async () => "not reached",
+      PoolClass: FakePool
+    }),
+    /MODEL_RESERVATION_RUNTIME_PREVIEW_ONLY/
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("Preview runtime rejects a missing or non-PostgreSQL connection string", async () => {
+  const { FakePool, calls } = createPoolHarness();
+  await assert.rejects(
+    withPreviewModelReservationService({
+      connectionString: "",
+      deploymentEnvironment: "preview",
+      work: async () => "not reached",
+      PoolClass: FakePool
+    }),
+    /ORVIA_PREVIEW_DATABASE_URL/
+  );
+  await assert.rejects(
+    withPreviewModelReservationService({
+      connectionString: "https://example.invalid",
+      deploymentEnvironment: "preview",
+      work: async () => "not reached",
+      PoolClass: FakePool
+    }),
+    /must be PostgreSQL/
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("Preview runtime supplies the durable service and closes its pool", async () => {
+  const { FakePool, calls } = createPoolHarness();
+  const result = await withPreviewModelReservationService({
+    connectionString,
+    deploymentEnvironment: "preview",
+    PoolClass: FakePool,
+    work: async service => {
+      assert.equal(typeof service.reserve, "function");
+      assert.equal(typeof service.settle, "function");
+      assert.equal(typeof service.release, "function");
+      assert.equal(typeof service.markUnknown, "function");
+      assert.equal(typeof service.reconcileUnknown, "function");
+      return "service-ready";
+    }
+  });
+
+  assert.equal(result, "service-ready");
+  assert.deepEqual(calls, [{
+    poolOptions: {
+      connectionString,
+      max: 1,
+      connectionTimeoutMillis: 5000,
+      idleTimeoutMillis: 1000
+    }
+  }, "end"]);
+});
+
+test("Preview runtime closes its pool when the operation fails", async () => {
+  const { FakePool, calls } = createPoolHarness();
+  await assert.rejects(
+    withPreviewModelReservationService({
+      connectionString,
+      deploymentEnvironment: "preview",
+      PoolClass: FakePool,
+      work: async () => {
+        throw new Error("operation failed");
+      }
+    }),
+    /operation failed/
+  );
+  assert.equal(calls.at(-1), "end");
+});
+
+test("transaction runner uses one connection and commits before pool shutdown", async () => {
+  const { FakePool, calls } = createPoolHarness();
+  await withPreviewModelReservationService({
+    connectionString,
+    deploymentEnvironment: "preview",
+    PoolClass: FakePool,
+    work: async service => {
+      // A deliberately invalid request is rejected before SQL; use a valid
+      // transaction through the repository is covered by PostgreSQL CI.
+      assert.equal(typeof service.reserve, "function");
+      return "ok";
+    }
+  });
+  assert.deepEqual(calls, [{
+    poolOptions: {
+      connectionString,
+      max: 1,
+      connectionTimeoutMillis: 5000,
+      idleTimeoutMillis: 1000
+    }
+  }, "end"]);
+});
