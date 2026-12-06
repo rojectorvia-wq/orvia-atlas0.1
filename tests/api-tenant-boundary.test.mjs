@@ -19,6 +19,15 @@ async function sql(strings, ...values) {
   if (statement.includes("FROM orders")) {
     return [{ id: "order-a", restaurant_id: values[0] }];
   }
+  if (statement.includes("FROM menu_items")) {
+    return [{ id: "55555555-5555-4555-8555-555555555555", name: "Hamburguesa prueba", price_cop: 15000 }];
+  }
+  if (statement.includes("INSERT INTO orders")) {
+    return [{ id: values[0], customer: values[2], items: values[3], amount: values[4], status: values[5], created_at: "2026-12-07T12:00:00Z" }];
+  }
+  if (statement.includes("orvia_capture_order_payment")) {
+    return [{ result: { paymentId: "payment-a", orderId: "order-a", paymentStatus: "paid", paidAmountCop: 15000, amountCop: 15000, replayed: false, stockConsumed: true } }];
+  }
   if (statement.includes("FROM financial_transactions")) return [];
   if (statement.includes("FROM inventory_items")) {
     return [{ id: "item-a", name: "Pan", quantity: 10, unitCostCop: null }];
@@ -45,6 +54,7 @@ const { default: inventoryHandler } = await import("../api/inventory.js");
 const { default: movementHandler } = await import("../api/inventory-movements.js");
 const { default: alertsHandler } = await import("../api/alerts.js");
 const { default: cashCloseHandler } = await import("../api/cash-close.js");
+const { default: orderPaymentHandler } = await import("../api/order-payment.js");
 
 function response() {
   return {
@@ -221,4 +231,38 @@ test("staff cannot create cash closings", async () => {
   } }, res);
   assert.equal(res.statusCode, 403);
   assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO cash_closings")), false);
+});
+
+
+test("structured orders calculate their total from server menu prices", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await ordersHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    customer: "Cliente de prueba",
+    idempotencyKey: "order-test-key-001",
+    lines: [{ menuItemId: "55555555-5555-4555-8555-555555555555", quantity: 2 }],
+    amountCop: 1
+  } }, res);
+  assert.equal(res.statusCode, 201);
+  const insert = queryLog.find(query => query.statement.includes("INSERT INTO orders"));
+  assert.ok(insert, "structured order should be inserted");
+  assert.equal(insert.values[4], 30000, "server menu price must override any client-supplied total");
+  assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO order_lines")), true);
+});
+
+test("staff cannot confirm order payments", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await orderPaymentHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    orderId: "66666666-6666-4666-8666-666666666666",
+    idempotencyKey: "payment-test-key-001",
+    paymentMethod: "efectivo",
+    amountCop: 15000
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("orvia_capture_order_payment")), false);
 });
