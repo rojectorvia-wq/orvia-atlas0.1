@@ -100,3 +100,8 @@ La migración `2026-12-08-suppliers.sql` crea un directorio de proveedores aisla
 La migración \`2026-12-09-purchases-and-supplier-payments.sql\` añade compras, líneas recibidas y abonos. La recepción aumenta existencias y registra movimientos de inventario dentro de una función PostgreSQL atómica. Los abonos se registran como egresos financieros vinculados a su pago; una compra pendiente no reduce la caja hasta que se pague. Se admiten abonos parciales y claves de idempotencia para evitar duplicados. Las operaciones de pago se bloquean si la caja local del día ya fue cerrada.
 
 El módulo \`Compras\` permite registrar proveedores, recibir varios insumos en una compra, indicar un abono inicial, consultar saldos y registrar abonos posteriores. Solo propietarios y encargados pueden ver o modificar compras. La función bloquea el restaurante y los insumos en orden determinista para proteger operaciones simultáneas. La migración no se ha aplicado a Neon ni a producción.
+
+
+## Facturas y vencimientos de proveedores
+
+La migración `2026-12-10-purchase-due-dates.sql` añade número de factura y fecha de vencimiento a cada compra, conserva el aislamiento por restaurante y registra auditoría al guardar esos datos. La consulta de compras calcula el estado de vencimiento con la fecha local `America/Bogota`: pendiente, vencida o saldada, además de los días de atraso. La fecha de vencimiento es informativa y no genera pagos automáticos; los abonos siguen requiriendo autorización del propietario o encargado. La migración solo se aplica en PostgreSQL desechable durante CI hasta contar con aprobación para Neon Preview.
