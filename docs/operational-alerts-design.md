@@ -101,3 +101,8 @@ La maqueta de demostración no consulta esta API ni presenta sus datos ficticios
 ## Estado de despliegue
 
 La interfaz, la API y las migraciones permanecen en la rama de trabajo y en el PR. La migración de alertas depende de la migración base del piloto y debe aplicarse primero en una rama aislada de Neon Preview, después de revisar el esquema y contar con autorización explícita. No se debe aplicar en producción como parte de esta tarea.
+
+
+## Comprobación de disponibilidad
+
+El endpoint `GET /api/health` comprueba también la existencia de `public.operational_alerts`. La propiedad `database.operationalAlertsReady` permite distinguir una base de datos accesible de una instalación que todavía no recibió la migración de alertas. La preparación general del esquema queda degradada mientras falte esa tabla; esto evita declarar listo el servicio cuando el panel de alertas aún no puede operar.
