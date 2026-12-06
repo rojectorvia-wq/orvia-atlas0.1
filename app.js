@@ -394,10 +394,10 @@
   // ORVIA 0.2 — Nébula: módulos ampliados de demostración.
   const extraModules = [
     ["pos","Punto de venta","＄"],["cash","Caja y cierre","▣"],["menu","Menú y recetas","☷"],["finance","Finanzas","◈"],["inventory","Inventario","▦"],["alerts","Alertas","!"],["marketing","Marketing","✦"],
-    ["customers","Clientes","♙"],["purchases","Proveedores","⇄"],["staff","Personal","♧"],
+    ["customers","Clientes","♙"],["purchases","Compras","⇄"],["staff","Personal","♧"],
     ["restaurant","Restaurante","⌂"],["analytics","Analítica","⌁"],["settings","Configuración","⚙"]
   ];
-  const moduleNames = {pos:"Punto de venta",cash:"Caja y cierre",menu:"Menú y recetas",finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Proveedores",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
+  const moduleNames = {pos:"Punto de venta",cash:"Caja y cierre",menu:"Menú y recetas",finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Compras",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
   const nav = $(".nav");
   const main = $(".main");
   extraModules.forEach(([id,label,icon])=>{
