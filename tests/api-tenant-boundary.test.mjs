@@ -24,6 +24,7 @@ async function sql(strings, ...values) {
   if (statement.includes("FROM menu_items")) {
     return [{ id: "55555555-5555-4555-8555-555555555555", name: "Hamburguesa prueba", price_cop: 15000 }];
   }
+  if (statement.includes("id = ANY")) return [];
   if (statement.includes("INSERT INTO orders")) {
     return [{ id: values[0], customer: values[2], items: values[3], amount: values[4], status: values[5], created_at: "2026-12-07T12:00:00Z" }];
   }
@@ -58,6 +59,7 @@ const { default: movementHandler } = await import("../api/inventory-movements.js
 const { default: alertsHandler } = await import("../api/alerts.js");
 const { default: cashCloseHandler } = await import("../api/cash-close.js");
 const { default: orderPaymentHandler } = await import("../api/order-payment.js");
+const { default: recipesHandler } = await import("../api/recipes.js");
 
 function response() {
   return {
@@ -268,4 +270,31 @@ test("staff cannot confirm order payments", async () => {
   } }, res);
   assert.equal(res.statusCode, 403);
   assert.equal(queryLog.some(query => query.statement.includes("orvia_capture_order_payment")), false);
+});
+
+
+test("staff cannot configure product recipes", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await recipesHandler({ method: "PUT", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    menuItemId: "55555555-5555-4555-8555-555555555555",
+    ingredients: [{ inventoryItemId: "33333333-3333-4333-8333-333333333333", quantityPerUnit: 1 }]
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO recipes")), false);
+});
+
+test("recipe configuration rejects ingredients outside the restaurant", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await recipesHandler({ method: "PUT", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    menuItemId: "55555555-5555-4555-8555-555555555555",
+    ingredients: [{ inventoryItemId: "33333333-3333-4333-8333-333333333333", quantityPerUnit: 1 }]
+  } }, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO recipes")), false);
 });
