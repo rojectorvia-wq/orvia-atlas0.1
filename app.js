@@ -769,13 +769,41 @@
         '<section class="panel supervisor-panel"><div class="panel-heading"><div><h3>LUCY · Coordinación / DARI · Supervisión</h3><p>'+escapeHtml(roleNote)+'</p></div><span class="agent-state">'+(canManage?"Vista de dirección":"Vista de personal")+'</span></div>'+
         '<div class="stats-grid">'+moduleCard("PENDIENTES",openAlerts.length,"Alertas sin resolver")+moduleCard("CRÍTICAS",critical,"Atender primero")+moduleCard("ADVERTENCIAS",warning,"Requieren seguimiento")+moduleCard("RECONOCIDAS",acknowledged,"En proceso de atención")+'</div>'+
         '<div class="panel-heading" style="margin-top:18px"><div><h3>Prioridades sugeridas</h3><p>Hasta tres asuntos con mayor urgencia.</p></div></div>'+
-        '<div class="alert-list">'+(priorityMarkup||'<div class="empty">No hay asuntos pendientes. La operación no presenta alertas abiertas en esta consulta.</div>')+'</div></section>'+
+        '<div class="alert-list">'+(priorityMarkup||'<div class="empty">No hay asuntos pendientes. La operación no presenta alertas abiertas en esta consulta.</div>')+'</div>'+
+        '<div class="lucy-report-actions"><button class="button primary" id="lucy-report-button">Solicitar informe a LUCY</button><span class="muted small">Análisis bajo demanda · no realiza cambios</span></div>'+
+        '<div id="lucy-report-result" class="lucy-report-result" aria-live="polite" hidden></div></section>'+
         '<section class="panel"><div class="panel-heading"><div><h3>Bandeja de alertas</h3><p>'+(canManage?"Reconocer y resolver alertas deja un registro auditable.":"El personal puede consultar; solo propietario o encargado puede actualizar alertas.")+'</p></div><button class="text-button" id="alerts-refresh">Actualizar</button></div><div class="alert-list">'+(alerts.length?alerts.map(a=>'<article class="alert-row"><div class="alert-main"><div class="alert-meta"><span class="status '+(a.severity==="critical"?"prep":a.status==="resolved"?"done":"")+'">'+escapeHtml(a.severity==="critical"?"Crítica":a.severity==="warning"?"Advertencia":"Información")+'</span><span class="alert-status">'+escapeHtml(a.status==="resolved"?"Resuelta":a.status==="acknowledged"?"Reconocida":"Abierta")+'</span></div><b>'+escapeHtml(a.title)+'</b><p>'+escapeHtml(a.message)+'</p><small>Detectada: '+(a.detectedAt?new Date(a.detectedAt).toLocaleString("es-CO"):"—")+'</small></div><div class="alert-actions">'+(canManage&&a.status==="open"?'<button class="button subtle" data-alert-action="acknowledge" data-alert-id="'+escapeHtml(a.id)+'">Reconocer</button>':'')+(canManage&&a.status!=="resolved"?'<button class="button primary" data-alert-action="resolve" data-alert-id="'+escapeHtml(a.id)+'">Resolver</button>':'')+'</div></article>').join(""):'<div class="empty">No hay alertas registradas. Puedes ejecutar una evaluación.</div>')+'</div></section>';
       $("#alerts-evaluate").addEventListener("click",()=>evaluateOperationalAlerts());
+      $("#lucy-report-button").addEventListener("click",requestLucyOperationalReport);
       $("#alerts-refresh").addEventListener("click",()=>renderOperationalAlerts());
       root.querySelectorAll("[data-alert-action]").forEach(button=>button.addEventListener("click",()=>updateOperationalAlert(button.dataset.alertId,button.dataset.alertAction)));
     }catch(error){
       root.innerHTML='<section class="panel"><div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudieron consultar las alertas.")+'</div></section>';
+    }
+  }
+  async function requestLucyOperationalReport(){
+    const button=$("#lucy-report-button");
+    const result=$("#lucy-report-result");
+    if(!button||!result||!activeRestaurantId||!clerkInstance)return;
+    button.disabled=true;
+    button.textContent="LUCY está analizando…";
+    result.hidden=false;
+    result.className="lucy-report-result";
+    result.textContent="Revisando las alertas autorizadas del restaurante. Esto puede tardar unos segundos.";
+    try{
+      const data=await restaurantApi("/api/agents",{method:"POST",body:JSON.stringify({
+        restaurantId:activeRestaurantId,
+        agentId:"lucy",
+        message:"Prepara un informe operativo breve en español usando exclusivamente las alertas abiertas que recibes en el contexto autorizado. Organiza la respuesta así: 1) situación general; 2) prioridades en orden, explicando por qué; 3) qué debería revisar primero el responsable; 4) datos que faltan o límites del análisis. Distingue hechos de recomendaciones. Si no hay alertas, dilo claramente. No inventes cifras, no supongas causas y no ejecutes ni declares acciones realizadas. Toda acción sensible requiere aprobación humana."
+      })});
+      result.textContent=data.answer||"LUCY no devolvió un informe.";
+      result.className="lucy-report-result completed";
+    }catch(error){
+      result.textContent=error.message||"No se pudo solicitar el informe de LUCY.";
+      result.className="lucy-report-result failed";
+    }finally{
+      button.disabled=false;
+      button.textContent="Solicitar nuevo informe a LUCY";
     }
   }
   async function evaluateOperationalAlerts(){
