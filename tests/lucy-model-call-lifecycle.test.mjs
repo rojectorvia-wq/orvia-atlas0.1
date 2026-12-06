@@ -5,8 +5,9 @@ import { executeReservedModelCall } from "../api/_lib/model-call-lifecycle.mjs";
 function harness(overrides = {}) {
   const calls = { reserve: 0, invoke: 0, settle: 0, markUnknown: 0 };
   const service = {
-    async reserve() {
+    async reserve(input) {
       calls.reserve += 1;
+      calls.reservationInput = input;
       return overrides.reserveResult || {
         allowed: true, reservation: { id: "reservation-1" }
       };
@@ -28,10 +29,25 @@ function harness(overrides = {}) {
 }
 
 const base = {
-  reservationInput: { idempotencyKey: "request-1" },
+  reservationInput: { restaurantId: "restaurant-1", idempotencyKey: "request-1" },
   restaurantId: "restaurant-1",
   calculateActualMicrousd: () => 42
 };
+
+test("does not reserve or invoke when tenant identifiers differ", async () => {
+  const h = harness();
+  await assert.rejects(
+    executeReservedModelCall({
+      ...base,
+      reservationInput: { ...base.reservationInput, restaurantId: "restaurant-2" },
+      reservationService: h.service,
+      invoke: async () => { h.calls.invoke += 1; }
+    }),
+    /must match/
+  );
+  assert.equal(h.calls.reserve, 0);
+  assert.equal(h.calls.invoke, 0);
+});
 
 test("does not invoke provider when reservation is denied", async () => {
   const h = harness({ reserveResult: { allowed: false, reason: "MONTHLY_BUDGET_EXCEEDED" } });
@@ -118,7 +134,7 @@ test("unconfirmed settlement is retained for reconciliation", async () => {
   assert.equal(h.calls.markUnknown, 1);
 });
 
-test("a missing reservation id fails closed before provider invocation", async () => {
+test("a missing reservation id fails closed and requests operator review", async () => {
   const h = harness({ reserveResult: { allowed: true, reservation: {} } });
   const result = await executeReservedModelCall({
     ...base, reservationService: h.service,
@@ -126,6 +142,7 @@ test("a missing reservation id fails closed before provider invocation", async (
   });
   assert.equal(result.status, "reservation_invalid");
   assert.equal(result.providerInvoked, false);
+  assert.equal(result.requiresOperatorReview, true);
   assert.equal(h.calls.invoke, 0);
 });
 
