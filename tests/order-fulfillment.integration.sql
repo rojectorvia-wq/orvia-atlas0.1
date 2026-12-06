@@ -76,6 +76,39 @@ BEGIN
   EXCEPTION WHEN foreign_key_violation THEN NULL;
   END;
 
+  -- A captured payment can be linked to exactly one finance income row.
+  INSERT INTO financial_transactions (
+    restaurant_id, transaction_type, category, description, amount_cop,
+    payment_method, related_order_id, order_payment_id, created_by
+  )
+  SELECT r_a, 'income', 'Venta', 'Pago de prueba', amount_cop,
+    payment_method, order_id, id, 'test'
+  FROM order_payments WHERE restaurant_id = r_a AND order_id = order_a;
+
+  BEGIN
+    INSERT INTO financial_transactions (
+      restaurant_id, transaction_type, category, description, amount_cop,
+      payment_method, related_order_id, order_payment_id, created_by
+    )
+    SELECT r_a, 'income', 'Venta', 'Pago duplicado', amount_cop,
+      payment_method, order_id, id, 'test'
+    FROM order_payments WHERE restaurant_id = r_a AND order_id = order_a;
+    RAISE EXCEPTION 'FAIL: payment linked to more than one finance entry';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO financial_transactions (
+      restaurant_id, transaction_type, category, description, amount_cop,
+      payment_method, related_order_id, order_payment_id, created_by
+    )
+    SELECT r_b, 'income', 'Venta', 'Pago de otro restaurante', amount_cop,
+      payment_method, order_id, id, 'test'
+    FROM order_payments WHERE restaurant_id = r_a AND order_id = order_a;
+    RAISE EXCEPTION 'FAIL: cross-tenant payment linked to finance entry';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+
   -- The same order cannot consume the same stock item twice.
   INSERT INTO inventory_movements(restaurant_id,inventory_item_id,movement_type,quantity,created_by,source_order_id)
     VALUES (r_a,item_a,'consumption',1,'test',order_a);
