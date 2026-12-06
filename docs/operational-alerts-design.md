@@ -82,3 +82,22 @@ Una alerta resuelta que reaparece debe conservar el historial y generar una nuev
 ## Límites del piloto
 
 No se envían notificaciones por WhatsApp, SMS ni correo en esta etapa. Primero se valida el panel interno, el aislamiento, la auditoría y la exactitud de las reglas. Las notificaciones externas requieren configuración, consentimiento y controles separados.
+
+
+## Panel de alertas
+
+El panel web incorpora el módulo **Alertas** dentro de la navegación del restaurante.
+
+- **Consultar:** carga las alertas del restaurante activo mediante `GET /api/alerts`.
+- **Evaluar:** ejecuta las reglas actuales de inventario y diferencias de caja mediante `POST /api/alerts`.
+- **Reconocer:** cambia una alerta abierta a `acknowledged` mediante `PATCH /api/alerts`.
+- **Resolver:** cambia una alerta abierta o reconocida a `resolved` mediante `PATCH /api/alerts`.
+- **Trazabilidad:** el servidor registra los cambios de estado en `activity_log`.
+
+La API vuelve a comprobar la pertenencia al restaurante en cada solicitud. Solo los roles `owner` y `manager` pueden evaluar, reconocer o resolver alertas; la interfaz no sustituye esa autorización del servidor. Los agentes LUCY y DARI reciben contexto de alertas no resueltas en modo de solo lectura.
+
+La maqueta de demostración no consulta esta API ni presenta sus datos ficticios como alertas reales.
+
+## Estado de despliegue
+
+La interfaz, la API y las migraciones permanecen en la rama de trabajo y en el PR. La migración de alertas depende de la migración base del piloto y debe aplicarse primero en una rama aislada de Neon Preview, después de revisar el esquema y contar con autorización explícita. No se debe aplicar en producción como parte de esta tarea.
