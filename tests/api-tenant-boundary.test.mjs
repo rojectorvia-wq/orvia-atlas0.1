@@ -16,9 +16,11 @@ async function sql(strings, ...values) {
     const role = memberships.get(`${values[0]}:${values[1]}`);
     return role ? [{ role }] : [];
   }
+  if (statement.includes("FROM orders") && statement.includes("idempotency_key")) return [];
   if (statement.includes("FROM orders")) {
     return [{ id: "order-a", restaurant_id: values[0] }];
   }
+  if (statement.includes("FROM order_lines")) return [];
   if (statement.includes("FROM menu_items")) {
     return [{ id: "55555555-5555-4555-8555-555555555555", name: "Hamburguesa prueba", price_cop: 15000 }];
   }
