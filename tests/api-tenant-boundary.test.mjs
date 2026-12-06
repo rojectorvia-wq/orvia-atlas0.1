@@ -160,6 +160,18 @@ test("staff alert reads are tenant-scoped and exclude cash-closing alerts", asyn
   assert.ok(alertQuery.values.includes("11111111-1111-4111-8111-111111111111"));
 });
 
+
+test("staff alert reads exclude supplier debt alerts", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await alertsHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
+  assert.equal(res.statusCode, 200);
+  const query = queryLog.find(entry => entry.statement.includes("FROM operational_alerts"));
+  assert.ok(query);
+  assert.ok(query.statement.includes("entity_type NOT IN ('cash_closing','supplier_purchase')"));
+});
+
 test("staff cannot change operational alerts", async () => {
   activeUserId = "staff-a";
   queryLog.length = 0;
