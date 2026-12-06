@@ -25,23 +25,23 @@ export default async function handler(req,res){
   if(req.method==="GET"){
    const restaurantId=String(req.query.restaurantId||"");
    if(!z.string().uuid().safeParse(restaurantId).success)return json(res,400,{error:"Restaurante no válido."});
-   const access=await sql\`SELECT role FROM restaurant_members WHERE restaurant_id=\${restaurantId} AND clerk_user_id=\${user.userId} LIMIT 1\`;
+   const access=await sql`SELECT role FROM restaurant_members WHERE restaurant_id=${restaurantId} AND clerk_user_id=${user.userId} LIMIT 1`;
    if(!access.length)return json(res,403,{error:"No tienes acceso a este restaurante."});
    if(!["owner","manager"].includes(access[0].role))return json(res,403,{error:"Las compras y los saldos de proveedores son visibles solo para el propietario o encargado."});
    const [purchases,inventory,suppliers]=await Promise.all([
-    sql\`SELECT p.id,p.supplier_id AS "supplierId",p.supplier_name_snapshot AS "supplierName",p.total_cop AS "totalCop",p.amount_paid_cop AS "amountPaidCop",(p.total_cop-p.amount_paid_cop) AS "balanceCop",p.payment_status AS "paymentStatus",p.notes,p.received_at AS "receivedAt",COALESCE((SELECT jsonb_agg(jsonb_build_object('itemName',pl.item_name_snapshot,'unit',pl.unit,'quantity',pl.quantity,'unitCostCop',pl.unit_cost_cop,'lineTotalCop',pl.line_total_cop) ORDER BY pl.item_name_snapshot) FROM purchase_lines pl WHERE pl.restaurant_id=p.restaurant_id AND pl.purchase_id=p.id),'[]'::jsonb) AS lines FROM purchases p WHERE p.restaurant_id=\${restaurantId} ORDER BY p.received_at DESC LIMIT 100\`,
-    sql\`SELECT id,name,unit,quantity,unit_cost_cop AS "unitCostCop" FROM inventory_items WHERE restaurant_id=\${restaurantId} AND is_active=TRUE ORDER BY name LIMIT 500\`,
-    sql\`SELECT id,name FROM suppliers WHERE restaurant_id=\${restaurantId} AND is_active=TRUE ORDER BY name LIMIT 500\`
+    sql`SELECT p.id,p.supplier_id AS "supplierId",p.supplier_name_snapshot AS "supplierName",p.total_cop AS "totalCop",p.amount_paid_cop AS "amountPaidCop",(p.total_cop-p.amount_paid_cop) AS "balanceCop",p.payment_status AS "paymentStatus",p.notes,p.received_at AS "receivedAt",COALESCE((SELECT jsonb_agg(jsonb_build_object('itemName',pl.item_name_snapshot,'unit',pl.unit,'quantity',pl.quantity,'unitCostCop',pl.unit_cost_cop,'lineTotalCop',pl.line_total_cop) ORDER BY pl.item_name_snapshot) FROM purchase_lines pl WHERE pl.restaurant_id=p.restaurant_id AND pl.purchase_id=p.id),'[]'::jsonb) AS lines FROM purchases p WHERE p.restaurant_id=${restaurantId} ORDER BY p.received_at DESC LIMIT 100`,
+    sql`SELECT id,name,unit,quantity,unit_cost_cop AS "unitCostCop" FROM inventory_items WHERE restaurant_id=${restaurantId} AND is_active=TRUE ORDER BY name LIMIT 500`,
+    sql`SELECT id,name FROM suppliers WHERE restaurant_id=${restaurantId} AND is_active=TRUE ORDER BY name LIMIT 500`
    ]);
    return json(res,200,{purchases,inventory,suppliers});
   }
   const parsed=schema.safeParse(bodyOf(req));if(!parsed.success)return json(res,400,{error:"Revisa proveedor, insumos, cantidades, costos y abono."});
   const v=parsed.data;
-  const access=await sql\`SELECT role FROM restaurant_members WHERE restaurant_id=\${v.restaurantId} AND clerk_user_id=\${user.userId} LIMIT 1\`;
+  const access=await sql`SELECT role FROM restaurant_members WHERE restaurant_id=${v.restaurantId} AND clerk_user_id=${user.userId} LIMIT 1`;
   if(!access.length)return json(res,403,{error:"No tienes acceso a este restaurante."});
   if(!["owner","manager"].includes(access[0].role))return json(res,403,{error:"Solo el propietario o encargado puede registrar compras."});
   const fingerprint=createHash("sha256").update(JSON.stringify({supplierId:v.supplierId,lines:v.lines,amountPaidCop:v.amountPaidCop,paymentMethod:v.paymentMethod||null,notes:v.notes})).digest("hex");
-  const rows=await sql\`SELECT orvia_receive_purchase(\${v.restaurantId},\${v.supplierId},\${v.idempotencyKey},\${fingerprint},\${JSON.stringify(v.lines)}::jsonb,\${v.amountPaidCop},\${v.paymentMethod||null},\${v.notes},\${user.userId}) AS result\`;
+  const rows=await sql`SELECT orvia_receive_purchase(${v.restaurantId},${v.supplierId},${v.idempotencyKey},${fingerprint},${JSON.stringify(v.lines)}::jsonb,${v.amountPaidCop},${v.paymentMethod||null},${v.notes},${user.userId}) AS result`;
   return json(res,201,{purchase:rows[0].result});
  }catch(error){
   const missingDb=error?.message==="DATABASE_URL_NOT_CONFIGURED",message=String(error?.message||"");

@@ -11,10 +11,10 @@ export default async function handler(req,res){
  const parsed=schema.safeParse(bodyOf(req));if(!parsed.success)return json(res,400,{error:"Revisa el importe y el medio de pago."});
  const v=parsed.data;
  try{
-  const sql=db(),access=await sql\`SELECT role FROM restaurant_members WHERE restaurant_id=\${v.restaurantId} AND clerk_user_id=\${user.userId} LIMIT 1\`;
+  const sql=db(),access=await sql`SELECT role FROM restaurant_members WHERE restaurant_id=${v.restaurantId} AND clerk_user_id=${user.userId} LIMIT 1`;
   if(!access.length)return json(res,403,{error:"No tienes acceso a este restaurante."});
   if(!["owner","manager"].includes(access[0].role))return json(res,403,{error:"Solo el propietario o encargado puede registrar pagos a proveedores."});
-  const rows=await sql\`SELECT orvia_pay_purchase(\${v.restaurantId},\${v.purchaseId},\${v.idempotencyKey},\${v.paymentMethod},\${v.amountCop},\${user.userId}) AS result\`;
+  const rows=await sql`SELECT orvia_pay_purchase(${v.restaurantId},${v.purchaseId},${v.idempotencyKey},${v.paymentMethod},${v.amountCop},${user.userId}) AS result`;
   return json(res,201,{payment:rows[0].result});
  }catch(error){
   const missingDb=error?.message==="DATABASE_URL_NOT_CONFIGURED",message=String(error?.message||"");
