@@ -31,6 +31,8 @@ async function upsertAlert(sql, restaurantId, alert) {
       message = EXCLUDED.message,
       status = CASE WHEN operational_alerts.status = 'resolved'
         THEN 'open' ELSE operational_alerts.status END,
+      acknowledged_at = CASE WHEN operational_alerts.status = 'resolved'
+        THEN NULL ELSE operational_alerts.acknowledged_at END,
       detected_at = CASE WHEN operational_alerts.status = 'resolved'
         THEN now() ELSE operational_alerts.detected_at END,
       resolved_at = CASE WHEN operational_alerts.status = 'resolved'
@@ -40,7 +42,7 @@ async function upsertAlert(sql, restaurantId, alert) {
 }
 
 export default async function handler(req, res) {
-  if (![ "GET", "POST" ].includes(req.method)) return methodNotAllowed(res, ["GET", "POST"]);
+  if (![ "GET", "POST", "PATCH" ].includes(req.method)) return methodNotAllowed(res, ["GET", "POST", "PATCH"]);
   const user = await requireUser(req);
   if (!user) return json(res, 401, { error: "Inicia sesión para continuar." });
 
@@ -61,6 +63,19 @@ export default async function handler(req, res) {
         ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
           detected_at DESC LIMIT 200`;
       return json(res, 200, { alerts });
+    }
+
+    if (req.method === "PATCH") {
+      if (![ "owner", "manager" ].includes(access.role)) return json(res, 403, { error: "Solo el propietario o un encargado puede actualizar alertas." });
+      const alertId = String(source.alertId || "");
+      const action = String(source.action || "");
+      if (!z.string().uuid().safeParse(alertId).success || ![ "acknowledge", "resolve" ].includes(action)) return json(res, 400, { error: "Indica una alerta válida y una acción permitida." });
+      const updated = action === "acknowledge"
+        ? await sql`UPDATE operational_alerts SET status = 'acknowledged', acknowledged_at = COALESCE(acknowledged_at, now()), updated_at = now() WHERE id = ${alertId} AND restaurant_id = ${restaurantId} AND status = 'open' RETURNING id, status, acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"`
+        : await sql`UPDATE operational_alerts SET status = 'resolved', resolved_at = now(), updated_at = now() WHERE id = ${alertId} AND restaurant_id = ${restaurantId} AND status IN ('open','acknowledged') RETURNING id, status, acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"`;
+      if (!updated.length) return json(res, 409, { error: "La alerta no existe, ya fue actualizada o no pertenece a este restaurante." });
+      await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail) VALUES (${restaurantId}, ${user.userId}, ${action === "acknowledge" ? "alerts.acknowledged" : "alerts.resolved"}, ${JSON.stringify({ alertId })}::jsonb)`;
+      return json(res, 200, { updated: true, alert: updated[0] });
     }
 
     if (![ "owner", "manager" ].includes(access.role)) {
