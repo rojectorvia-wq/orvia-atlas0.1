@@ -40,7 +40,21 @@ BEGIN
     RAISE EXCEPTION 'RECLAIM_FAILED';
   END IF;
 
-  v_ok := orvia_complete_agent_task(v_claim.id, 'worker-b', '{"answer":"finalizado"}');
+  -- An expired lease holder cannot complete or fail work after its lease ends.
+  UPDATE agent_tasks SET lease_expires_at = now() - interval '1 second'
+    WHERE id = v_claim.id;
+  IF orvia_complete_agent_task(v_claim.id, 'worker-b', '{"answer":"tarde"}') THEN
+    RAISE EXCEPTION 'EXPIRED_WORKER_COMPLETED_TASK';
+  END IF;
+  v_status := orvia_fail_agent_task(v_claim.id, 'worker-b', 'LATE_FAILURE', TRUE, 1);
+  IF v_status IS NOT NULL THEN RAISE EXCEPTION 'EXPIRED_WORKER_FAILED_TASK'; END IF;
+
+  -- A fresh worker recovers the expired lease and may complete the task.
+  SELECT * INTO v_claim FROM orvia_claim_agent_task('worker-c', 30);
+  IF v_claim.id IS DISTINCT FROM 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'::uuid OR v_claim.attempt_count <> 3 THEN
+    RAISE EXCEPTION 'EXPIRED_LEASE_RECOVERY_FAILED';
+  END IF;
+  v_ok := orvia_complete_agent_task(v_claim.id, 'worker-c', '{"answer":"finalizado"}');
   IF NOT v_ok THEN RAISE EXCEPTION 'VALID_WORKER_COMPLETION_FAILED'; END IF;
   IF (SELECT status FROM agent_tasks WHERE id = v_claim.id) <> 'completed' THEN
     RAISE EXCEPTION 'TASK_NOT_COMPLETED';
