@@ -171,4 +171,12 @@ BEGIN
 
   RETURN v_next_status;
 END;
-$$;
+$;
+
+-- The queue has no worker enabled yet. Keep worker entry points private by default;
+-- the migration owner can still run them in disposable tests. Grant a dedicated
+-- least-privilege worker role explicitly when a reviewed worker is introduced.
+REVOKE ALL ON FUNCTION orvia_claim_agent_task(TEXT, INTEGER) FROM PUBLIC;
+REVOKE ALL ON FUNCTION orvia_complete_agent_task(UUID, TEXT, JSONB) FROM PUBLIC;
+REVOKE ALL ON FUNCTION orvia_fail_agent_task(UUID, TEXT, TEXT, BOOLEAN, INTEGER) FROM PUBLIC;
+
