@@ -9,13 +9,22 @@ ALTER TABLE agent_tasks
   ADD COLUMN IF NOT EXISTS finished_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
 
-ALTER TABLE agent_tasks
-  ADD CONSTRAINT agent_tasks_attempt_count_check CHECK (attempt_count >= 0),
-  ADD CONSTRAINT agent_tasks_max_attempts_check CHECK (max_attempts BETWEEN 1 AND 10),
-  ADD CONSTRAINT agent_tasks_lease_pair_check CHECK (
-    (lease_owner IS NULL AND lease_expires_at IS NULL)
-    OR (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)
-  );
+DO $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agent_tasks_attempt_count_check' AND conrelid = 'agent_tasks'::regclass) THEN
+    ALTER TABLE agent_tasks ADD CONSTRAINT agent_tasks_attempt_count_check CHECK (attempt_count >= 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agent_tasks_max_attempts_check' AND conrelid = 'agent_tasks'::regclass) THEN
+    ALTER TABLE agent_tasks ADD CONSTRAINT agent_tasks_max_attempts_check CHECK (max_attempts BETWEEN 1 AND 10);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agent_tasks_lease_pair_check' AND conrelid = 'agent_tasks'::regclass) THEN
+    ALTER TABLE agent_tasks ADD CONSTRAINT agent_tasks_lease_pair_check CHECK (
+      (lease_owner IS NULL AND lease_expires_at IS NULL)
+      OR (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)
+    );
+  END IF;
+END;
+$;
 
 CREATE INDEX IF NOT EXISTS agent_tasks_queue_ready_idx
   ON agent_tasks (available_at, created_at)
