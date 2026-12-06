@@ -91,12 +91,40 @@ export default async function handler(req, res) {
           AND cash_difference_cop <> 0 ORDER BY closing_date DESC LIMIT 30`
     ]);
 
-    const created = [];
+    const [resolvedInventory, resolvedCash] = await Promise.all([
+      sql`UPDATE operational_alerts AS alert
+        SET status = 'resolved', resolved_at = now(), updated_at = now()
+        WHERE alert.restaurant_id = ${restaurantId}
+          AND alert.entity_type = 'inventory_item'
+          AND alert.status IN ('open','acknowledged')
+          AND NOT EXISTS (
+            SELECT 1 FROM inventory_items AS item
+            WHERE item.id = alert.entity_id
+              AND item.restaurant_id = alert.restaurant_id
+              AND item.is_active = TRUE
+              AND item.quantity <= item.minimum_quantity
+          )
+        RETURNING id`,
+      sql`UPDATE operational_alerts AS alert
+        SET status = 'resolved', resolved_at = now(), updated_at = now()
+        WHERE alert.restaurant_id = ${restaurantId}
+          AND alert.entity_type = 'cash_closing'
+          AND alert.status IN ('open','acknowledged')
+          AND NOT EXISTS (
+            SELECT 1 FROM cash_closings AS closing
+            WHERE closing.id = alert.entity_id
+              AND closing.restaurant_id = alert.restaurant_id
+              AND closing.cash_difference_cop <> 0
+          )
+        RETURNING id`
+    ]);
+
+    const refreshed = [];
     for (const item of inventory) {
       const zero = Number(item.quantity) === 0;
-      const ruleKey = zero ? "INVENTORY_ZERO" : "INVENTORY_LOW";
       const result = await upsertAlert(sql, restaurantId, {
-        ruleKey, entityType: "inventory_item", entityId: item.id,
+        ruleKey: zero ? "INVENTORY_ZERO" : "INVENTORY_LOW",
+        entityType: "inventory_item", entityId: item.id,
         severity: zero ? "critical" : "warning",
         title: zero ? "Insumo agotado" : "Inventario bajo",
         message: zero
@@ -104,7 +132,7 @@ export default async function handler(req, res) {
           : `${item.name}: existencia ${item.quantity}; mínimo configurado ${item.minimumQuantity}.`,
         dedupeKey: `inventory:${item.id}`
       });
-      if (result[0]) created.push(result[0].id);
+      if (result[0]) refreshed.push(result[0].id);
     }
 
     for (const closing of closings) {
@@ -114,12 +142,17 @@ export default async function handler(req, res) {
         message: `Cierre ${closing.closingDate}: diferencia de ${closing.cashDifferenceCop} COP.`,
         dedupeKey: `cash-variance:${closing.id}`
       });
-      if (result[0]) created.push(result[0].id);
+      if (result[0]) refreshed.push(result[0].id);
     }
 
     await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
       VALUES (${restaurantId}, ${user.userId}, 'alerts.evaluated',
-        ${JSON.stringify({ evaluatedInventoryItems: inventory.length, cashClosingsWithVariance: closings.length })}::jsonb)`;
+        ${JSON.stringify({
+          evaluatedInventoryItems: inventory.length,
+          cashClosingsWithVariance: closings.length,
+          automaticallyResolvedInventoryAlerts: resolvedInventory.length,
+          automaticallyResolvedCashAlerts: resolvedCash.length
+        })}::jsonb)`;
 
     const alerts = await sql`SELECT id, rule_key AS "ruleKey", entity_type AS "entityType",
       entity_id AS "entityId", severity, status, title, message, detected_at AS "detectedAt"
@@ -127,7 +160,10 @@ export default async function handler(req, res) {
       AND status <> 'resolved'
       ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
         detected_at DESC LIMIT 200`;
-    return json(res, 200, { evaluated: true, alerts, refreshedCount: created.length });
+    return json(res, 200, {
+      evaluated: true, alerts, refreshedCount: refreshed.length,
+      automaticallyResolvedCount: resolvedInventory.length + resolvedCash.length
+    });
   } catch (error) {
     const missingDb = error?.message === "DATABASE_URL_NOT_CONFIGURED";
     const missingAlerts = error?.code === "42P01";
