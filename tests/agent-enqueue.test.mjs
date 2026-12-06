@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 let activeUserId = "owner-a";
 let memberRole = "owner";
+let currentRole = "owner";
+let roleChecks = 0;
 let recentCount = 0;
 let insertRows = [{ id: "queued-task-1", status: "queued" }];
 let existingRows = [];
@@ -11,9 +13,15 @@ const queries = [];
 async function sql(strings, ...values) {
   const statement = strings.join("?");
   queries.push({ statement, values });
-  if (statement.includes("FROM restaurant_members")) return memberRole ? [{ role: memberRole }] : [];
+  if (statement.includes("FROM restaurant_members")) {
+    const role = roleChecks++ === 0 ? memberRole : currentRole;
+    return role ? [{ role }] : [];
+  }
   if (statement.includes("SELECT count(*)::int AS total FROM agent_tasks")) return [{ total: recentCount }];
-  if (statement.includes("INSERT INTO agent_tasks")) return insertRows;
+  if (statement.includes("INSERT INTO agent_tasks")) {
+    if (statement.includes("FROM restaurant_members AS current_member") && ["luz", "jote"].includes(values[1]) && !["owner", "manager"].includes(currentRole)) return [];
+    return insertRows;
+  }
   if (statement.includes("SELECT id, status, agent_id AS")) return existingRows;
   throw new Error("UNEXPECTED_TEST_QUERY");
 }
@@ -39,7 +47,7 @@ const baseBody = {
 };
 
 test("enqueue creates only a queued analysis task and does not execute actions", async () => {
-  activeUserId = "owner-a"; memberRole = "owner"; recentCount = 0;
+  activeUserId = "owner-a"; memberRole = "owner"; currentRole = "owner"; roleChecks = 0; recentCount = 0;
   insertRows = [{ id: "queued-task-1", status: "queued" }]; queries.length = 0;
   const res = response();
   await handler({ method: "POST", headers: {}, body: baseBody }, res);
@@ -50,11 +58,13 @@ test("enqueue creates only a queued analysis task and does not execute actions",
   assert.ok(insert);
   assert.ok(insert.statement.includes("'analysis'"));
   assert.ok(insert.statement.includes("'queued'"));
+  assert.ok(insert.statement.includes("FROM restaurant_members AS current_member"));
+  assert.ok(insert.statement.includes("current_member.role IN ('owner', 'manager')"));
   assert.ok(insert.values.includes("11111111-1111-4111-8111-111111111111"));
 });
 
 test("staff is rejected from privileged LUZ and JOTE agents before rate-limit or task insertion", async () => {
-  activeUserId = "staff-a"; memberRole = "staff";
+  activeUserId = "staff-a"; memberRole = "staff"; currentRole = "staff"; roleChecks = 0;
   for (const [agentId, idempotencyKey] of [["luz", "request-key-000002"], ["jote", "request-key-000003"]]) {
     queries.length = 0;
     const res = response();
@@ -67,7 +77,7 @@ test("staff is rejected from privileged LUZ and JOTE agents before rate-limit or
 });
 
 test("a user without membership cannot enqueue for another restaurant", async () => {
-  activeUserId = "outsider"; memberRole = null; queries.length = 0;
+  activeUserId = "outsider"; memberRole = null; currentRole = null; roleChecks = 0; queries.length = 0;
   const res = response();
   await handler({ method: "POST", headers: {}, body: baseBody }, res);
   assert.equal(res.statusCode, 403);
@@ -75,7 +85,7 @@ test("a user without membership cannot enqueue for another restaurant", async ()
 });
 
 test("reusing an idempotency key with different request content is rejected", async () => {
-  activeUserId = "owner-a"; memberRole = "owner"; recentCount = 0;
+  activeUserId = "owner-a"; memberRole = "owner"; currentRole = "owner"; roleChecks = 0; recentCount = 0;
   insertRows = []; existingRows = [{ id: "prior-task", status: "queued", agentId: "jote", requestFingerprint: "different-request" }];
   queries.length = 0;
   const res = response();
@@ -90,4 +100,17 @@ test("invalid idempotency keys are rejected before database access", async () =>
   await handler({ method: "POST", headers: {}, body: { ...baseBody, idempotencyKey: "short" } }, res);
   assert.equal(res.statusCode, 400);
   assert.equal(queries.length, 0);
+});
+
+
+test("privileged enqueue is blocked if the role is downgraded before the insert", async () => {
+  activeUserId = "owner-a"; memberRole = "owner"; currentRole = "staff"; roleChecks = 0;
+  recentCount = 0; insertRows = []; existingRows = []; queries.length = 0;
+  const res = response();
+  await handler({ method: "POST", headers: {}, body: { ...baseBody, agentId: "luz", idempotencyKey: "request-key-000099" } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.code, "AGENT_ROLE_FORBIDDEN");
+  const insert = queries.find(q => q.statement.includes("INSERT INTO agent_tasks"));
+  assert.ok(insert.statement.includes("FROM restaurant_members AS current_member"));
+  assert.equal(queries.some(q => q.statement.includes("SELECT id, status, agent_id AS")), true);
 });
