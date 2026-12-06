@@ -8,22 +8,22 @@ Rama afectada: `feat/los-originales-pilot-foundation`
 
 - El proyecto Vercel está vinculado al repositorio GitHub `rojectorvia-wq/orvia-atlas0.1`.
 - El equipo Vercel identificado usa el plan `Hobby`.
-- El proyecto tiene Node.js `24.x` configurado y no tiene framework detectado (`framework: null`).
-- En la consulta del 6 de diciembre se revisaron los tres despliegues más recientes de la rama; los tres figuran en estado `ERROR`.
-- El despliegue más reciente revisado es `dpl_HEH6eTVpw7PYSXAjgM44SUwEf9sq`, asociado al commit `f1091a6618830e054798fd625504d339a7b0930d` (`test: cover staff restrictions for finance and inventory agents`).
-- También falló `dpl_EedRrZsQkgyrReHnQVjrAV5T8zfc` para el commit `9cde28f4919dfbf88f65c55c886f89ef747e5ecc` y `dpl_MErQtjR91pLbp6EA8u1UaXDzm67E` para `b07427111357ab37db51db756721b3dadefa916e`.
-- La consulta de eventos de compilación para el despliegue más reciente devolvió una lista vacía, sin mensaje adicional que permita identificar la causa.
-- GitHub Actions para el commit `f1091a6618830e054798fd625504d339a7b0930d` completó correctamente los jobs `validation` y `tenant-isolation-postgres` (runs #47680459897 y #47680456058); el commit anterior `9cde28f...` también completó ambos jobs correctamente.
-- Los despliegues están vinculados a los SHA correctos de la rama, por lo que Vercel sí recibió los commits nuevos; el fallo sigue sin aportar evidencia de un error de compilación de la aplicación.
+- El proyecto tiene Node.js `24.x` configurado y el campo de framework está en `null`.
+- El archivo `vercel.json` en la raíz contiene únicamente `{}`; no define comandos ni directorio de salida.
+- No se encontró `.vercel/project.json` en la rama consultada.
+- Los cinco despliegues más recientes de la rama consultados figuran en estado `ERROR`.
+- El despliegue más reciente, `dpl_ETHvSw2imKwNgPwYEV5w4GWV2W4K`, está asociado al commit validado `ffbc72c1dd4c5d9bc39f13c4e6c52982ac3f7aea`.
+- Vercel devuelve `BUILD_FAILED` y el mensaje genérico `Resource provisioning failed`; el despliegue pasa a error aproximadamente un segundo después de iniciarse.
+- La consulta de eventos de compilación del despliegue más reciente devuelve una lista vacía. No hay logs que identifiquen una etapa de compilación ni una causa específica.
+- GitHub Actions para el commit `ffbc72c1dd4c5d9bc39f13c4e6c52982ac3f7aea` completó correctamente los jobs `validation` y `tenant-isolation-postgres` en los runs #47694219290 y #47694223084.
+- Los despliegues consultados contienen el SHA y la rama correctos; Vercel recibe los commits nuevos.
 - No se modificaron ajustes de Vercel ni variables de entorno, no se ejecutaron migraciones en Neon y no se conectó Preview a Producción.
 
 ## Interpretación prudente
 
-La repetición del mismo error de aprovisionamiento en diez despliegues, junto con las pruebas de CI correctas y la ausencia de registros de compilación, hace razonable investigar primero la capa de aprovisionamiento/plataforma y la configuración del proyecto. **No demuestra** que el plan Hobby sea la causa, ni descarta un problema de configuración o plataforma.
+La repetición del fallo de aprovisionamiento, el tiempo muy corto hasta el error y la ausencia de eventos/logs de build apuntan a que el fallo ocurre antes de que podamos diagnosticar una compilación de la aplicación. Esto **no demuestra** que el plan Hobby sea la causa, ni descarta una configuración de proyecto o una incidencia de plataforma.
 
-El campo `framework: null` merece revisión en el panel junto con Root Directory, Install Command y Build Command. Sin embargo, no se debe seleccionar un framework ni cambiar esos valores por intuición: el proyecto usa una estructura propia y debe verificarse qué configuración corresponde.
-
-No se debe cambiar Node 24, seleccionar una máquina de compilación de pago, actualizar el plan, modificar el proyecto ni repetir despliegues continuamente sin evidencia adicional.
+El campo `framework: null` merece revisión en el panel junto con Root Directory, Framework Preset, Install Command, Build Command y Output Directory. El repositorio contiene una aplicación propia con APIs y archivos estáticos; no se debe seleccionar un framework ni cambiar esos valores por intuición.
 
 ## Siguiente procedimiento seguro
 
@@ -36,4 +36,4 @@ No se debe cambiar Node 24, seleccionar una máquina de compilación de pago, ac
 
 ## Estado
 
-Diagnóstico ampliado revisado el 6 de diciembre de 2026: CI está completamente verde para el commit `f1091a6618830e054798fd625504d339a7b0930d`, pero los tres despliegues recientes de Preview continúan en `ERROR` y la consulta del despliegue más reciente no devolvió eventos. Causa raíz todavía no confirmada. No se modificaron ajustes de Vercel, no se cambiaron variables de entorno, no se inició un nuevo despliegue manual y no se incurrió en gasto adicional.
+Diagnóstico actualizado el 6 de diciembre de 2026. CI está verde para `ffbc72c1`, pero los cinco despliegues más recientes consultados siguen en `ERROR`; el último no ofrece eventos de compilación. La causa raíz sigue sin confirmarse. No se cambiaron ajustes ni variables, no se inició un despliegue manual y no se incurrió en gasto adicional.
