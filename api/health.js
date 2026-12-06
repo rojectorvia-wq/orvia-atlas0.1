@@ -20,7 +20,8 @@ export default async function handler(req, res) {
     configured: databaseConfigured,
     reachable: false,
     schemaReady: false,
-    knowledgeMemoryReady: false
+    knowledgeMemoryReady: false,
+    operationalAlertsReady: false
   };
   let registeredAgents = 0;
 
@@ -41,6 +42,7 @@ export default async function handler(req, res) {
           to_regclass('public.inventory_movements') IS NOT NULL AS inventory_movements,
           to_regclass('public.financial_transactions') IS NOT NULL AS financial_transactions,
           to_regclass('public.cash_closings') IS NOT NULL AS cash_closings,
+          to_regclass('public.operational_alerts') IS NOT NULL AS operational_alerts,
           EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'orvia_financial_cash_close_guard' AND NOT tgisinternal) AS cash_close_finance_guard,
           EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'orvia_cash_closing_financial_guard' AND NOT tgisinternal) AS cash_close_closing_guard,
           (SELECT count(*)::int FROM public.agent_registry) AS registered_agents
@@ -59,10 +61,12 @@ export default async function handler(req, res) {
         schema.inventory_movements,
         schema.financial_transactions,
         schema.cash_closings,
+        schema.operational_alerts,
         schema.cash_close_finance_guard,
         schema.cash_close_closing_guard
       ].every(Boolean);
       database.knowledgeMemoryReady = schema.lucy_research_knowledge === true;
+      database.operationalAlertsReady = schema.operational_alerts === true;
       registeredAgents = Number(schema.registered_agents) || 0;
     } catch {
       // Never return connection strings or provider errors.
