@@ -71,3 +71,14 @@ test("order updates are scoped to the authenticated restaurant", async () => {
   const code = await source("orders");
   assert.match(code, /WHERE id = \$\{v\.orderId\} AND restaurant_id = \$\{v\.restaurantId\}/);
 });
+
+
+test("database constraints prevent cross-restaurant inventory and order references", async () => {
+  const migration = await readFile(
+    new URL("../db/migrations/2026-12-05-los-originales-pilot-foundation.sql", import.meta.url),
+    "utf8"
+  );
+  assert.match(migration, /UNIQUE INDEX IF NOT EXISTS orders_restaurant_id_id_uidx\s+ON orders \(restaurant_id, id\)/);
+  assert.match(migration, /FOREIGN KEY \(restaurant_id, inventory_item_id\)\s+REFERENCES inventory_items \(restaurant_id, id\)/);
+  assert.match(migration, /FOREIGN KEY \(restaurant_id, related_order_id\)\s+REFERENCES orders \(restaurant_id, id\)/);
+});
