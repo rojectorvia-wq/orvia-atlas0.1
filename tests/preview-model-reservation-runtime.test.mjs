@@ -171,7 +171,7 @@ test("Preview runtime executes a reservation in one transaction and closes the p
   ]);
   assert.match(calls[2].statement, /^BEGIN$/);
   assert.match(calls[3].statement, /FOR UPDATE/);
-  assert.match(calls[4].statement, /idempotency_key = \\$3/);
+  assert.ok(calls[4].statement.includes("idempotency_key = $3"));
   assert.match(calls[5].statement, /INSERT INTO public.model_cost_reservations/);
   assert.match(calls[6].statement, /UPDATE public.restaurant_model_budgets/);
 });
