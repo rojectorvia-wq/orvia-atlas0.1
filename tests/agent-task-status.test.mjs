@@ -66,7 +66,7 @@ test("user cannot retrieve another member's task", async () => {
 });
 
 test("non-member cannot read task status", async () => {
-  activeUserId = "outsider"; memberRole = null; taskRows = [];
+  activeUserId = "outsider"; memberRole = null; taskRows = []; queries.length = 0;
   const res = response();
   await handler({ method: "GET", query }, res);
   assert.equal(res.statusCode, 403);
