@@ -772,14 +772,60 @@
         '<div class="alert-list">'+(priorityMarkup||'<div class="empty">No hay asuntos pendientes. La operación no presenta alertas abiertas en esta consulta.</div>')+'</div>'+
         '<div class="lucy-report-actions"><button class="button primary" id="lucy-report-button">Solicitar informe a LUCY</button><span class="muted small">Análisis bajo demanda · no realiza cambios</span></div>'+
         '<div id="lucy-report-result" class="lucy-report-result" aria-live="polite" hidden></div></section>'+
+        (canManage?'<section class="panel decision-history-panel"><div class="panel-heading"><div><h3>Historial de decisiones</h3><p>Recomendaciones, decisiones del responsable y resultados anotados.</p></div><button class="text-button" id="decision-history-refresh">Actualizar</button></div><div id="decision-history-list" class="decision-history-list"><div class="empty">Cargando historial…</div></div><form id="decision-history-form" class="module-form decision-history-form"><input type="hidden" name="sourceEventId"><label>Recomendación o asunto<input name="title" required minlength="3" maxlength="180" placeholder="Ej. Revisar el mínimo de inventario"></label><label>Agente<select name="agentId">'+agents.map(a=>'<option value="'+escapeHtml(a[3])+'">'+escapeHtml(a[0])+'</option>').join('')+'</select></label><label>Decisión<select name="decision"><option value="accepted">Aceptada para revisión</option><option value="rejected">Rechazada</option><option value="result_recorded">Registrar resultado observado</option></select></label><label>Nota o resultado<textarea name="note" rows="2" maxlength="1000" placeholder="Motivo de la decisión o resultado observado"></textarea></label><button class="button primary" type="submit">Guardar en el historial</button></form><p class="muted small">El registro no ejecuta cambios. “Aceptada” significa que el responsable la aprobó para gestionarla; el resultado se registra manualmente y no se verifica automáticamente.</p></section>':'')+
         '<section class="panel"><div class="panel-heading"><div><h3>Bandeja de alertas</h3><p>'+(canManage?"Reconocer y resolver alertas deja un registro auditable.":"El personal puede consultar; solo propietario o encargado puede actualizar alertas.")+'</p></div><button class="text-button" id="alerts-refresh">Actualizar</button></div><div class="alert-list">'+(alerts.length?alerts.map(a=>'<article class="alert-row"><div class="alert-main"><div class="alert-meta"><span class="status '+(a.severity==="critical"?"prep":a.status==="resolved"?"done":"")+'">'+escapeHtml(a.severity==="critical"?"Crítica":a.severity==="warning"?"Advertencia":"Información")+'</span><span class="alert-status">'+escapeHtml(a.status==="resolved"?"Resuelta":a.status==="acknowledged"?"Reconocida":"Abierta")+'</span></div><b>'+escapeHtml(a.title)+'</b><p>'+escapeHtml(a.message)+'</p><small>Detectada: '+(a.detectedAt?new Date(a.detectedAt).toLocaleString("es-CO"):"—")+'</small></div><div class="alert-actions">'+(canManage&&a.status==="open"?'<button class="button subtle" data-alert-action="acknowledge" data-alert-id="'+escapeHtml(a.id)+'">Reconocer</button>':'')+(canManage&&a.status!=="resolved"?'<button class="button primary" data-alert-action="resolve" data-alert-id="'+escapeHtml(a.id)+'">Resolver</button>':'')+'</div></article>').join(""):'<div class="empty">No hay alertas registradas. Puedes ejecutar una evaluación.</div>')+'</div></section>';
       $("#alerts-evaluate").addEventListener("click",()=>evaluateOperationalAlerts());
       $("#lucy-report-button").addEventListener("click",requestLucyOperationalReport);
+      if(canManage){
+        $("#decision-history-refresh").addEventListener("click",loadDecisionHistory);
+        $("#decision-history-form").addEventListener("submit",saveDecisionHistoryEntry);
+        loadDecisionHistory();
+      }
       $("#alerts-refresh").addEventListener("click",()=>renderOperationalAlerts());
       root.querySelectorAll("[data-alert-action]").forEach(button=>button.addEventListener("click",()=>updateOperationalAlert(button.dataset.alertId,button.dataset.alertAction)));
     }catch(error){
       root.innerHTML='<section class="panel"><div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudieron consultar las alertas.")+'</div></section>';
     }
+  }
+  async function loadDecisionHistory(){
+    const list=$("#decision-history-list");
+    if(!list)return;
+    list.innerHTML='<div class="empty">Actualizando historial…</div>';
+    try{
+      const data=await restaurantApi("/api/decision-history?restaurantId="+encodeURIComponent(activeRestaurantId));
+      const entries=Array.isArray(data.entries)?data.entries:[];
+      const labels={"recommendation.generated":"Recomendación generada","decision.accepted":"Aceptada para revisión","decision.rejected":"Rechazada","decision.result_recorded":"Resultado anotado"};
+      list.innerHTML=entries.length?entries.map(entry=>{
+        const detail=entry.detail||{};
+        const recommendation=entry.eventType==="recommendation.generated";
+        const agent=agents.find(item=>item[3]===detail.agentId);
+        return '<article class="decision-history-item"><div class="decision-history-copy"><div class="alert-meta"><span class="status '+(recommendation?'':'done')+'">'+escapeHtml(labels[entry.eventType]||"Registro")+'</span><span class="alert-status">'+escapeHtml(agent?agent[0]:String(detail.agentId||"ORVIA"))+'</span></div><b>'+escapeHtml(detail.title||"Sin título")+'</b>'+(detail.summary?'<p>'+escapeHtml(detail.summary)+'</p>':'')+(detail.note?'<p>'+escapeHtml(detail.note)+'</p>':'')+'<small>'+ (entry.createdAt?new Date(entry.createdAt).toLocaleString("es-CO"):"Fecha no disponible")+'</small></div>'+(recommendation?'<button class="button subtle" type="button" data-use-recommendation="'+escapeHtml(entry.id)+'" data-rec-title="'+escapeHtml(detail.title||"")+'" data-rec-agent="'+escapeHtml(detail.agentId||"lucy")+'">Registrar decisión</button>':'')+'</article>';
+      }).join(""):'<div class="empty">Todavía no hay recomendaciones ni decisiones registradas.</div>';
+      list.querySelectorAll("[data-use-recommendation]").forEach(button=>button.addEventListener("click",()=>{
+        const form=$("#decision-history-form");
+        form.elements.sourceEventId.value=button.dataset.useRecommendation;
+        form.elements.title.value=button.dataset.recTitle||"";
+        form.elements.agentId.value=button.dataset.recAgent||"lucy";
+        form.elements.decision.value="accepted";
+        form.scrollIntoView({behavior:"smooth",block:"center"});
+      }));
+    }catch(error){list.innerHTML='<div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudo cargar el historial.")+'</div>';}
+  }
+  async function saveDecisionHistoryEntry(event){
+    event.preventDefault();
+    const form=event.currentTarget;
+    const values=new FormData(form);
+    const payload={restaurantId:activeRestaurantId,title:String(values.get("title")||"").trim(),agentId:String(values.get("agentId")||"lucy"),decision:String(values.get("decision")||"accepted"),note:String(values.get("note")||"").trim(),sourceEventId:String(values.get("sourceEventId")||"")||undefined};
+    if(payload.decision==="result_recorded"&&!payload.note){notify("Describe el resultado observado antes de guardarlo.");return;}
+    const submit=form.querySelector('button[type="submit"]');
+    submit.disabled=true;
+    try{
+      await restaurantApi("/api/decision-history",{method:"POST",body:JSON.stringify(payload)});
+      notify("Registro guardado. No se ejecutó ninguna acción operativa.");
+      form.reset();
+      await loadDecisionHistory();
+    }catch(error){notify(error.message||"No se pudo guardar la decisión.");}
+    finally{submit.disabled=false;}
   }
   async function requestLucyOperationalReport(){
     const button=$("#lucy-report-button");
