@@ -50,7 +50,9 @@ export default async function handler(req, res) {
       return json(res, 403, { error: "Solo el propietario o un encargado puede cerrar caja." });
     }
     const rows = await sql`
-      WITH day AS (
+      WITH locked_restaurant AS MATERIALIZED (
+        SELECT id FROM restaurants WHERE id = ${v.restaurantId} FOR UPDATE
+      ), day AS (
         SELECT COALESCE(${v.closingDate ?? null}::date, (now() AT TIME ZONE 'America/Bogota')::date) AS closing_date
       ), totals AS (
         SELECT day.closing_date,
@@ -58,8 +60,9 @@ export default async function handler(req, res) {
           COALESCE(SUM(ft.amount_cop) FILTER (WHERE ft.transaction_type = 'expense' AND ft.payment_method = 'efectivo'), 0)::bigint AS cash_expense_cop,
           COALESCE(SUM(ft.amount_cop) FILTER (WHERE ft.transaction_type = 'income' AND ft.payment_method <> 'efectivo'), 0)::bigint AS non_cash_income_cop,
           COALESCE(SUM(ft.amount_cop) FILTER (WHERE ft.transaction_type = 'expense' AND ft.payment_method <> 'efectivo'), 0)::bigint AS non_cash_expense_cop
-        FROM day LEFT JOIN financial_transactions ft
-          ON ft.restaurant_id = ${v.restaurantId}
+        FROM day CROSS JOIN locked_restaurant
+        LEFT JOIN financial_transactions ft
+          ON ft.restaurant_id = locked_restaurant.id
           AND (ft.occurred_at AT TIME ZONE 'America/Bogota')::date = day.closing_date
         GROUP BY day.closing_date
       ), created AS (
