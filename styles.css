@@ -36,3 +36,6 @@
 /* ORVIA 0.3 — biblioteca de conocimiento */
 .knowledge-badge{padding:8px 12px;border-top:1px solid #203149;background:#0b1422;color:#8fb8e9;font-size:9px;letter-spacing:.3px;text-align:center}
 .lucy-message{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Centro de alertas operativas */
+.alert-list{display:grid}.alert-row{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:16px 0;border-top:1px solid var(--line)}.alert-row:first-child{border-top:0}.alert-main{min-width:0}.alert-main>b{display:block;margin:9px 0 5px;font-size:12px}.alert-main p{margin:0 0 7px;color:#9aabc1;font-size:11px;line-height:1.55}.alert-main small,.alert-status{color:#7286a2;font-size:9px}.alert-meta{display:flex;gap:8px;align-items:center}.alert-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;flex:none}.alert-actions .button{font-size:10px;padding:8px 10px}@media(max-width:600px){.alert-row{flex-direction:column}.alert-actions{justify-content:flex-start}}
