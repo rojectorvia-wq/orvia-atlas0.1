@@ -76,22 +76,6 @@ export default async function handler(req, res) {
         ? await sql`UPDATE operational_alerts SET status = 'acknowledged', acknowledged_at = COALESCE(acknowledged_at, now()), updated_at = now() WHERE id = ${alertId} AND restaurant_id = ${restaurantId} AND status = 'open' RETURNING id, status, acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"`
         : await sql`UPDATE operational_alerts SET status = 'resolved', resolved_at = now(), updated_at = now() WHERE id = ${alertId} AND restaurant_id = ${restaurantId} AND status IN ('open','acknowledged') RETURNING id, status, acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"`;
       if (!updated.length) return json(res, 409, { error: "La alerta no existe, ya fue actualizada o no pertenece a este restaurante." });
-      for (const purchase of supplierPurchases) {
-      const overdue = Number(purchase.daysUntilDue) < 0;
-      const amount = new Intl.NumberFormat("es-CO").format(Number(purchase.balanceCop));
-      const invoice = purchase.invoiceNumber ? ` factura ${purchase.invoiceNumber}` : "";
-      const result = await upsertAlert(sql, restaurantId, {
-        ruleKey: "SUPPLIER_DUE", entityType: "supplier_purchase", entityId: purchase.id,
-        severity: overdue ? "critical" : "warning",
-        title: overdue ? "Factura de proveedor vencida" : "Factura próxima a vencer",
-        message: overdue
-          ? `${purchase.supplierName}${invoice}: saldo pendiente de ${amount} COP; venció el ${purchase.dueDate}.`
-          : `${purchase.supplierName}${invoice}: saldo pendiente de ${amount} COP; vence el ${purchase.dueDate}.`,
-        dedupeKey: `supplier-due:${purchase.id}`
-      });
-      if (result[0]) refreshed.push(result[0].id);
-    }
-
     await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail) VALUES (${restaurantId}, ${user.userId}, ${action === "acknowledge" ? "alerts.acknowledged" : "alerts.resolved"}, ${JSON.stringify({ alertId })}::jsonb)`;
       return json(res, 200, { updated: true, alert: updated[0] });
     }
@@ -181,6 +165,22 @@ export default async function handler(req, res) {
         severity: "warning", title: "Diferencia en cierre de caja",
         message: `Cierre ${closing.closingDate}: diferencia de ${closing.cashDifferenceCop} COP.`,
         dedupeKey: `cash-variance:${closing.id}`
+      });
+      if (result[0]) refreshed.push(result[0].id);
+    }
+
+    for (const purchase of supplierPurchases) {
+      const overdue = Number(purchase.daysUntilDue) < 0;
+      const amount = new Intl.NumberFormat("es-CO").format(Number(purchase.balanceCop));
+      const invoice = purchase.invoiceNumber ? ` factura ${purchase.invoiceNumber}` : "";
+      const result = await upsertAlert(sql, restaurantId, {
+        ruleKey: "SUPPLIER_DUE", entityType: "supplier_purchase", entityId: purchase.id,
+        severity: overdue ? "critical" : "warning",
+        title: overdue ? "Factura de proveedor vencida" : "Factura próxima a vencer",
+        message: overdue
+          ? `${purchase.supplierName}${invoice}: saldo pendiente de ${amount} COP; venció el ${purchase.dueDate}.`
+          : `${purchase.supplierName}${invoice}: saldo pendiente de ${amount} COP; vence el ${purchase.dueDate}.`,
+        dedupeKey: `supplier-due:${purchase.id}`
       });
       if (result[0]) refreshed.push(result[0].id);
     }
