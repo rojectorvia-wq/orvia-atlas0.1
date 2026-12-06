@@ -50,14 +50,15 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ORVIA_ORDER_NOT_FOUND';
   END IF;
 
-  SELECT id, order_id, amount_cop, payment_method
+  SELECT id, order_id, amount_cop, payment_method, payment_reference
     INTO v_existing
     FROM order_payments
     WHERE restaurant_id = p_restaurant_id AND idempotency_key = p_idempotency_key;
   IF FOUND THEN
     IF v_existing.order_id <> p_order_id
       OR v_existing.amount_cop <> p_amount_cop
-      OR v_existing.payment_method <> p_payment_method THEN
+      OR v_existing.payment_method <> p_payment_method
+      OR v_existing.payment_reference <> COALESCE(p_payment_reference,'') THEN
       RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ORVIA_IDEMPOTENCY_CONFLICT';
     END IF;
     SELECT COALESCE(SUM(amount_cop),0)::BIGINT INTO v_paid_after
