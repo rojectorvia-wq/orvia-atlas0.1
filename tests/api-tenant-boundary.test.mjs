@@ -2,6 +2,7 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 
 let activeUserId = "user-a";
+let recipeIngredientExists = true;
 const memberships = new Map([
   ["11111111-1111-4111-8111-111111111111:user-a", "owner"],
   ["22222222-2222-4222-8222-222222222222:user-b", "owner"],
@@ -24,10 +25,11 @@ async function sql(strings, ...values) {
   if (statement.includes("FROM menu_items")) {
     return [{ id: "55555555-5555-4555-8555-555555555555", name: "Hamburguesa prueba", price_cop: 15000 }];
   }
-  if (statement.includes("id = ANY")) return activeUserId === "user-a" ? [{ id: "33333333-3333-4333-8333-333333333333" }] : [];
+  if (statement.includes("id = ANY")) return recipeIngredientExists ? [{ id: "33333333-3333-4333-8333-333333333333" }] : [];
   if (statement.includes("INSERT INTO orders")) {
     return [{ id: values[0], customer: values[2], items: values[3], amount: values[4], status: values[5], created_at: "2026-12-07T12:00:00Z" }];
   }
+  if (statement.includes("INSERT INTO recipes")) return [{ id: "recipe-a", ingredientCount: 1 }];
   if (statement.includes("INSERT INTO order_lines") || statement.includes("INSERT INTO activity_log")) return [];
   if (statement.includes("orvia_capture_order_payment")) {
     return [{ result: { paymentId: "payment-a", orderId: "order-a", paymentStatus: "paid", paidAmountCop: 15000, amountCop: 15000, replayed: false, stockConsumed: true } }];
@@ -288,6 +290,7 @@ test("staff cannot configure product recipes", async () => {
 
 test("recipe configuration rejects ingredients outside the restaurant", async () => {
   activeUserId = "user-a";
+  recipeIngredientExists = false;
   queryLog.length = 0;
   const res = response();
   await recipesHandler({ method: "PUT", headers: {}, body: {
@@ -302,6 +305,7 @@ test("recipe configuration rejects ingredients outside the restaurant", async ()
 
 test("owner can save a recipe only after ingredient ownership is verified", async () => {
   activeUserId = "user-a";
+  recipeIngredientExists = true;
   queryLog.length = 0;
   const res = response();
   await recipesHandler({ method: "PUT", headers: {}, body: {
