@@ -98,6 +98,28 @@
     const orders = state.orders.filter(o => (filter === "all" || o.status === filter) && (o.customer.toLowerCase().includes(q) || o.items.toLowerCase().includes(q)));
     $("#all-orders").innerHTML = orders.length ? '<table class="order-table"><thead><tr><th>PEDIDO</th><th>CLIENTE</th><th>DETALLE</th><th>VALOR</th><th>ESTADO</th></tr></thead><tbody>' + orders.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(o => '<tr><td><strong>#'+escapeHtml(o.id)+'</strong><br><small>'+new Date(o.createdAt).toLocaleString("es-CO")+'</small></td><td>'+escapeHtml(o.customer)+'</td><td>'+escapeHtml(o.items)+'</td><td>'+money(o.amount)+'</td><td><select data-order-status="'+escapeHtml(o.id)+'" aria-label="Estado del pedido '+escapeHtml(o.id)+'">'+["Nuevo","Preparando","Listo","Entregado"].map(s=>'<option '+(o.status===s?'selected':'')+'>'+s+'</option>').join("")+'</select></td></tr>').join("") + '</tbody></table>' : '<div class="empty">No hay pedidos que coincidan con la búsqueda.</div>';
   }
+  async function renderAgentTaskTracking(){
+    const list=$("#agent-task-list"),summary=$("#agent-task-summary"),note=$("#agent-task-access-note");
+    if(!list||!summary)return;
+    if(DEMO_MODE){summary.innerHTML='<div class="empty">Demostración</div>';list.innerHTML='<div class="empty">Las tareas de esta demostración son ficticias. Inicia sesión en un restaurante para ver el historial real.</div>';return;}
+    if(!activeRestaurantId||!clerkInstance){list.innerHTML='<div class="empty">Inicia sesión y selecciona un restaurante para consultar las tareas.</div>';return;}
+    if(!["owner","manager"].includes(activeRestaurantRole)){summary.innerHTML="";list.innerHTML='<div class="empty">El seguimiento detallado está reservado al propietario o encargado.</div>';return;}
+    list.innerHTML='<div class="empty">Consultando tareas de los agentes…</div>';
+    try{
+      const data=await restaurantApi("/api/agent-tasks?restaurantId="+encodeURIComponent(activeRestaurantId));
+      const counts=data.summary||{};
+      const cards=[["EN ESPERA",counts.queued||0,"queued"],["EN EJECUCIÓN",counts.running||0,"running"],["REQUIEREN APROBACIÓN",counts.waiting_approval||0,"waiting"],["COMPLETADAS",counts.completed||0,"completed"],["CON ERROR",counts.failed||0,"failed"],["CANCELADAS",counts.cancelled||0,"cancelled"]];
+      summary.innerHTML=cards.map(item=>'<article class="stat-card"><span>'+item[0]+'</span><strong>'+item[1]+'</strong><small>'+({queued:"Pendientes de iniciar",running:"En proceso",waiting:"Decisión humana pendiente",completed:"Resultado entregado",failed:"Necesitan revisión",cancelled:"Detenidas"}[item[2]])+'</small></article>').join("");
+      const statusLabel={queued:"En espera",running:"En ejecución",waiting_approval:"Necesita aprobación",completed:"Completada",failed:"Con error",cancelled:"Cancelada"};
+      list.innerHTML=(data.tasks||[]).length?data.tasks.map(task=>{
+        const status=task.status||"queued";
+        const agentName=task.agentName||("ORVIA "+String(task.agentId||"").toUpperCase());
+        const date=task.updatedAt?new Date(task.updatedAt).toLocaleString("es-CO"):"Fecha no disponible";
+        return '<article class="agent-task-row"><div class="agent-task-main"><div class="alert-meta"><span class="status '+(status==="failed"?"prep":status==="completed"?"done":"")+'">'+escapeHtml(statusLabel[status]||status)+'</span><span class="alert-status">'+escapeHtml(agentName)+'</span></div><b>'+escapeHtml(task.taskType||"Tarea")+'</b><p>'+escapeHtml(task.message||"Consulta sin descripción")+'</p>'+(task.answer?'<details><summary>Ver resultado</summary><p class="agent-task-answer">'+escapeHtml(task.answer)+'</p></details>':'')+(task.errorCode?'<small class="auth-error">Código de error: '+escapeHtml(task.errorCode)+'</small>':'')+'<small>Última actualización: '+escapeHtml(date)+'</small></div></article>';
+      }).join(""):'<div class="empty">Todavía no hay tareas registradas para este restaurante.</div>';
+      if(note)note.textContent="Se muestran hasta 50 tareas recientes. Consulta de solo lectura; aprobar o ejecutar acciones todavía requiere un flujo separado.";
+    }catch(error){list.innerHTML='<div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudo consultar el seguimiento.")+'</div>';}
+  }
   function renderAgents() {
     $("#agents-grid").innerHTML = agents.map((agent,i) => '<article class="agent-card"><div class="agent-top"><div class="agent-icon">'+String(i+1).padStart(2,"0")+'</div><span class="agent-state">Demo</span></div><h3>'+escapeHtml(agent[0])+'</h3><b class="agent-role">'+escapeHtml(agent[1])+'</b><p>'+escapeHtml(agent[2])+'</p><small>Equipo coordinado en pruebas · Acciones sensibles protegidas</small><button class="text-button agent-ask" type="button" data-agent-id="'+escapeHtml(agent[3])+'">Consultar agente →</button></article>').join("");
   }
@@ -114,6 +136,7 @@
     if (name === "pos") renderPointOfSale();
     if (name === "cash") renderCashManagement();
     if (name === "purchases") renderPurchases();
+    if (name === "agents") renderAgentTaskTracking();
   }
   function openOrderDialog() { $("#order-dialog").showModal(); }
   function closeOrderDialog() { $("#order-dialog").close(); }
