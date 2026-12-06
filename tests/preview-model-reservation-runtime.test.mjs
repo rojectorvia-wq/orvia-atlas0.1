@@ -150,19 +150,22 @@ test("Preview runtime executes a reservation in one transaction and closes the p
 
   assert.equal(result.allowed, true);
   assert.equal(result.reservation.id, "reservation-1");
-  assert.deepEqual(calls.map(call => typeof call === "string" ? call : call.statement), [
-    { poolOptions: {
+  assert.deepEqual(calls[0], {
+    poolOptions: {
       connectionString,
       max: 1,
       connectionTimeoutMillis: 5000,
       idleTimeoutMillis: 1000
-    } },
+    }
+  });
+  assert.deepEqual(calls.slice(1).map(call => typeof call === "string" ? call : call.statement), [
     "connect",
     "BEGIN",
     calls[2].statement,
     calls[3].statement,
     calls[4].statement,
     calls[5].statement,
+    calls[6].statement,
     "COMMIT",
     "release",
     "end"
