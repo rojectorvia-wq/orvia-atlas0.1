@@ -124,6 +124,15 @@ export default async function handler(req, res) {
   if (!restaurantId || restaurantId.length > 80) return json(res, 400, { error: "Selecciona un restaurante válido." });
   if (!message || message.length > MAX_MESSAGE) return json(res, 400, { error: `Escribe una solicitud de 1 a ${MAX_MESSAGE} caracteres.` });
 
+  // Fail closed: this orchestration route can issue several billable calls
+  // but currently relies only on an in-memory budget. Keep it disabled until
+  // every model invocation uses the durable PostgreSQL reservation lifecycle.
+  return json(res, 503, {
+    code: "AI_COST_RESERVATION_NOT_CONNECTED",
+    error: "La coordinación inteligente está pausada hasta conectar el control durable de costes.",
+    actionsExecuted: false
+  });
+
   const token = await gatewayToken();
   const model = process.env.AI_GATEWAY_MODEL || "";
   const modelBudget = createModelBudget();
