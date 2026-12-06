@@ -54,6 +54,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Setup Node.js for PostgreSQL repository integration
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated PostgreSQL test driver
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund pg@8.16.3
       - name: Apply base schema and pilot migration to disposable PostgreSQL
         env:
           PGPASSWORD: orvia_test_only
@@ -88,6 +94,11 @@ jobs:
           PGUSER: orvia_test
           PGDATABASE: orvia_test
         run: bash tests/model-cost-reservations-concurrency.sh
+
+      - name: Verify JavaScript reservation repository against real PostgreSQL
+        env:
+          ORVIA_TEST_DATABASE_URL: postgres://orvia_test:orvia_test_only@localhost:5432/orvia_test
+        run: node tests/model-reservation-postgres.integration.mjs
 
       - name: Verify concurrent order payments are serialized
         env:
