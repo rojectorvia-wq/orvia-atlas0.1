@@ -1,5 +1,6 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 let activeUserId = "owner-a";
 let memberRole = "owner";
@@ -22,7 +23,7 @@ async function sql(strings, ...values) {
     return role ? [{ role }] : [];
   }
   if (statement.includes("SELECT count(*)::int AS total FROM agent_tasks")) return [{ total: recentCount }];
-  if (statement.includes("SELECT id, status, agent_id AS")) return existingRows;
+  if (statement.includes("agent_id AS") && statement.includes("requestFingerprint")) return existingRows;
   throw new Error("UNEXPECTED_TEST_QUERY");
 }
 
@@ -113,4 +114,44 @@ test("privileged enqueue is blocked if the role is downgraded before the insert"
   const insert = queries.find(q => q.statement.includes("INSERT INTO agent_tasks"));
   assert.ok(insert.statement.includes("FROM restaurant_members AS current_member"));
   assert.equal(queries.some(q => q.statement.includes("SELECT id, status, agent_id AS")), true);
+});
+
+
+test("an identical retry is returned even when the rate limit is already reached", async () => {
+  activeUserId = "owner-a"; memberRole = "owner"; currentRole = "owner"; roleChecks = 0;
+  recentCount = 5; insertRows = [];
+  const fingerprint = createHash("sha256").update("jote\\nAnaliza el inventario de hoy").digest("hex");
+  existingRows = [{ id: "prior-task", status: "queued", agentId: "jote", requestFingerprint: fingerprint }];
+  queries.length = 0;
+  const res = response();
+  await handler({ method: "POST", headers: {}, body: baseBody }, res);
+  assert.equal(res.statusCode, 202);
+  assert.equal(res.body.taskId, "prior-task");
+  assert.equal(res.body.deduplicated, true);
+  assert.equal(queries.some(q => q.statement.includes("SELECT count(*)::int AS total")), false);
+  assert.equal(queries.some(q => q.statement.includes("INSERT INTO agent_tasks")), false);
+});
+
+test("reusing a key with different content is rejected even when the rate limit is reached", async () => {
+  activeUserId = "owner-a"; memberRole = "owner"; currentRole = "owner"; roleChecks = 0;
+  recentCount = 5; insertRows = [];
+  existingRows = [{ id: "prior-task", status: "queued", agentId: "jote", requestFingerprint: "not-the-same-request" }];
+  queries.length = 0;
+  const res = response();
+  await handler({ method: "POST", headers: {}, body: baseBody }, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(queries.some(q => q.statement.includes("SELECT count(*)::int AS total")), false);
+  assert.equal(queries.some(q => q.statement.includes("INSERT INTO agent_tasks")), false);
+});
+
+test("a new request is rate limited and not inserted when the temporal limit is reached", async () => {
+  activeUserId = "owner-a"; memberRole = "owner"; currentRole = "owner"; roleChecks = 0;
+  recentCount = 5; insertRows = [];
+  existingRows = [];
+  queries.length = 0;
+  const res = response();
+  await handler({ method: "POST", headers: {}, body: { ...baseBody, idempotencyKey: "request-key-new-0001" } }, res);
+  assert.equal(res.statusCode, 429);
+  assert.equal(queries.some(q => q.statement.includes("SELECT count(*)::int AS total")), true);
+  assert.equal(queries.some(q => q.statement.includes("INSERT INTO agent_tasks")), false);
 });
