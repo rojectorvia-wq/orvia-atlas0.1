@@ -68,6 +68,7 @@ jobs:
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-10-purchase-due-dates.sql
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-06-operational-alerts.sql
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-11-supplier-due-alerts.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-12-agent-task-queue.sql
       - name: Verify tenant isolation constraints with two test restaurants
         env:
           PGPASSWORD: orvia_test_only
@@ -77,6 +78,7 @@ jobs:
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/order-payment.integration.sql
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/purchases.integration.sql
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/supplier-due-alerts.integration.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/agent-task-queue.integration.sql
       - name: Verify concurrent order payments are serialized
         env:
           PGPASSWORD: orvia_test_only
