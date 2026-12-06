@@ -110,6 +110,7 @@
     $("#breadcrumb").textContent = ({overview:"Resumen",orders:"Pedidos",agents:"Centro de agentes",activity:"Registro de actividad"})[name] || "Resumen";
     $("#sidebar").classList.remove("open");
     if (name === "orders") renderOrders();
+    if (name === "menu") renderMenuManagement();
   }
   function openOrderDialog() { $("#order-dialog").showModal(); }
   function closeOrderDialog() { $("#order-dialog").close(); }
@@ -166,6 +167,7 @@
   let clerkLoaded=false;
   let authLoading=false;
   let activeRestaurantId=null;
+  let activeRestaurantRole=null;
   let DEMO_MODE=false;
   function enterDemoMode(){
     DEMO_MODE=true;
@@ -259,6 +261,7 @@
       if(!response.ok) throw new Error(data.error || "No se pudo cargar el espacio del restaurante.");
       if(Array.isArray(data.restaurants) && data.restaurants.length){
         activeRestaurantId=data.restaurants[0].id;
+        activeRestaurantRole=data.restaurants[0].role;
         $(".workspace b").textContent=data.restaurants[0].name;
         $(".workspace small").textContent="Espacio conectado · "+data.restaurants[0].role;
       }else{
@@ -279,6 +282,7 @@
   }
   function deactivateAuthenticatedView(){
     activeRestaurantId=null;
+    activeRestaurantRole=null;
     workspaceLoading=false;
     $("#auth-user-label").textContent="Sin sesión";
     $("#auth-account-button").textContent="U";
@@ -313,6 +317,7 @@
       const data=await response.json();
       if(!response.ok) throw new Error(data.error || "No se pudo crear el espacio.");
       activeRestaurantId=data.restaurant.id;
+      activeRestaurantRole="owner";
       $(".workspace b").textContent=data.restaurant.name;
       $(".workspace small").textContent="Espacio conectado · propietario";
       $("#workspace-dialog").close();
@@ -385,11 +390,11 @@
 
   // ORVIA 0.2 — Nébula: módulos ampliados de demostración.
   const extraModules = [
-    ["finance","Finanzas","◈"],["inventory","Inventario","▦"],["alerts","Alertas","!"],["marketing","Marketing","✦"],
+    ["menu","Menú y recetas","☷"],["finance","Finanzas","◈"],["inventory","Inventario","▦"],["alerts","Alertas","!"],["marketing","Marketing","✦"],
     ["customers","Clientes","♙"],["purchases","Compras","⇄"],["staff","Personal","♧"],
     ["restaurant","Restaurante","⌂"],["analytics","Analítica","⌁"],["settings","Configuración","⚙"]
   ];
-  const moduleNames = {finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Compras",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
+  const moduleNames = {menu:"Menú y recetas",finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Compras",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
   const nav = $(".nav");
   const main = $(".main");
   extraModules.forEach(([id,label,icon])=>{
@@ -419,6 +424,99 @@
   const campaigns = [{name:"Combo Bahía",channel:"Redes sociales",status:"Borrador",budget:90000,reach:0}];
   const customers = ["Laura M.","Andrés P.","Sofía R.","Mesa 2","Mesa 5"];
   function moduleCard(label,value,foot){return '<article class="stat-card"><span>'+label+'</span><strong>'+value+'</strong><small class="stat-foot">'+foot+'</small></article>';}
+  let menuItemsLive=[];
+  let inventoryLive=[];
+  let recipesLive=[];
+  let menuLoading=false;
+  async function restaurantApi(path, options={}){
+    if(!clerkInstance || !activeRestaurantId) throw new Error("Inicia sesión y conecta un restaurante.");
+    const token=await clerkInstance.getToken();
+    const response=await fetch(path,{
+      ...options,
+      headers:{Authorization:"Bearer "+token,Accept:"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(options.headers||{})},
+      cache:"no-store"
+    });
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error || "No se pudo completar la operación.");
+    return data;
+  }
+  async function renderMenuManagement(){
+    const root=$("#module-menu");
+    if(DEMO_MODE){
+      root.innerHTML='<div class="notice"><span>ⓘ</span><p>La demostración conserva sus datos ficticios. Para configurar el menú real de un restaurante, inicia sesión con una cuenta autorizada.</p></div><section class="panel"><div class="empty">El menú y las recetas reales estarán disponibles al conectar un restaurante.</div></section>';
+      return;
+    }
+    if(!activeRestaurantId){
+      root.innerHTML='<section class="panel"><div class="empty">Inicia sesión y registra o selecciona un restaurante para gestionar su menú.</div></section>';
+      return;
+    }
+    if(menuLoading)return;
+    menuLoading=true;
+    root.innerHTML='<section class="panel"><div class="empty">Cargando menú, inventario y recetas…</div></section>';
+    try{
+      const [menuData,inventoryData,recipeData]=await Promise.all([
+        restaurantApi("/api/menu?restaurantId="+encodeURIComponent(activeRestaurantId)),
+        restaurantApi("/api/inventory?restaurantId="+encodeURIComponent(activeRestaurantId)),
+        restaurantApi("/api/recipes?restaurantId="+encodeURIComponent(activeRestaurantId))
+      ]);
+      menuItemsLive=Array.isArray(menuData.items)?menuData.items:[];
+      inventoryLive=Array.isArray(inventoryData.items)?inventoryData.items:[];
+      recipesLive=Array.isArray(recipeData.recipes)?recipeData.recipes:[];
+      const canManage=["owner","manager"].includes(activeRestaurantRole);
+      const recipeByMenu=new Map(recipesLive.map(recipe=>[recipe.menuItemId,recipe]));
+      root.innerHTML=
+        '<div class="notice"><span>ⓘ</span><p><b>Menú del restaurante conectado.</b> Los precios se guardan en COP. Las recetas definen qué insumos se descontarán cuando el flujo de cobro habilitado complete un pedido.</p></div>'+
+        (canManage?'<section class="panel"><div class="panel-heading"><div><h3>Agregar producto</h3><p>Solo propietario o encargado</p></div></div><form id="menu-create-form" class="module-form"><label>Nombre<input name="name" required minlength="2" maxlength="100" placeholder="Hamburguesa clásica"></label><label>Descripción<input name="description" maxlength="500" placeholder="Descripción breve (opcional)"></label><label>Precio (COP)<input name="priceCop" type="number" min="1" step="1" required placeholder="18000"></label><button class="button primary" type="submit">Guardar producto</button></form></section>':'')+
+        '<section class="panel"><div class="panel-heading"><div><h3>Productos del menú</h3><p>'+menuItemsLive.length+' productos · '+inventoryLive.length+' insumos disponibles</p></div><button class="button subtle" id="menu-refresh">Actualizar</button></div>'+
+        (menuItemsLive.length?'<div class="menu-admin-list">'+menuItemsLive.map(item=>{
+          const recipe=recipeByMenu.get(item.id);
+          const count=recipe&&Array.isArray(recipe.ingredients)?recipe.ingredients.length:0;
+          return '<article class="menu-admin-row"><div class="menu-admin-main"><b>'+escapeHtml(item.name)+'</b><small>'+escapeHtml(item.description||"Sin descripción")+'</small><strong>'+money(Number(item.priceCop))+'</strong><span class="status '+(item.isActive?"done":"")+'">'+(item.isActive?"Activo":"Inactivo")+'</span></div>'+
+            (canManage?'<button class="button subtle" type="button" data-recipe-menu="'+escapeHtml(item.id)+'">'+(count?"Editar receta":"Configurar receta")+' · '+count+' insumos</button>':'<small class="muted">Receta: '+count+' insumos</small>')+'</article>';
+        }).join("")+'</div>':'<div class="empty">Todavía no hay productos. Agrega el primero para comenzar.</div>')+'</section>'+
+        '<section class="panel" id="recipe-editor"><div class="panel-heading"><div><h3>Recetas e ingredientes</h3><p>Selecciona un producto para configurar su consumo por unidad.</p></div></div><div class="empty">'+(canManage?"Elige “Configurar receta” en un producto.":"Solo el propietario o encargado puede editar recetas.")+'</div></section>';
+      $("#menu-refresh").addEventListener("click",renderMenuManagement);
+      $("#menu-create-form")?.addEventListener("submit",async event=>{
+        event.preventDefault();
+        const form=new FormData(event.currentTarget);
+        const payload={restaurantId:activeRestaurantId,name:String(form.get("name")).trim(),description:String(form.get("description")||""),priceCop:Number(form.get("priceCop")),isActive:true};
+        try{
+          await restaurantApi("/api/menu",{method:"POST",body:JSON.stringify(payload)});
+          notify("Producto guardado en el menú.");
+          await renderMenuManagement();
+        }catch(error){notify(error.message||"No se pudo guardar el producto.");}
+      });
+      root.querySelectorAll("[data-recipe-menu]").forEach(button=>button.addEventListener("click",()=>renderRecipeEditor(button.dataset.recipeMenu)));
+    }catch(error){
+      root.innerHTML='<section class="panel"><div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudo cargar el menú.")+'</div><button class="button subtle" id="menu-retry">Reintentar</button></section>';
+      $("#menu-retry").addEventListener("click",renderMenuManagement);
+    }finally{menuLoading=false;}
+  }
+  function renderRecipeEditor(menuItemId){
+    const root=$("#recipe-editor");
+    const product=menuItemsLive.find(item=>item.id===menuItemId);
+    if(!product)return;
+    const existing=recipesLive.find(recipe=>recipe.menuItemId===menuItemId);
+    const selected=new Map((existing?.ingredients||[]).map(item=>[item.inventoryItemId,String(item.quantityPerUnit)]));
+    root.innerHTML='<div class="panel-heading"><div><h3>Receta · '+escapeHtml(product.name)+'</h3><p>Indica cuánto insumo se usa para preparar una unidad.</p></div></div>'+
+      '<form id="recipe-form" class="recipe-form"><label>Instrucciones (opcional)<textarea name="instructions" maxlength="1000" rows="2">'+escapeHtml(existing?.instructions||"")+'</textarea></label>'+
+      (inventoryLive.filter(item=>item.isActive).length?'<div class="recipe-ingredients">'+inventoryLive.filter(item=>item.isActive).map(item=>'<label class="recipe-ingredient"><span><b>'+escapeHtml(item.name)+'</b><small>'+escapeHtml(item.unit)+' · disponible: '+escapeHtml(item.quantity)+'</small></span><input type="number" min="0" step="0.001" inputmode="decimal" placeholder="0" aria-label="Cantidad de '+escapeHtml(item.name)+'" data-ingredient-id="'+escapeHtml(item.id)+'" value="'+escapeHtml(selected.get(item.id)||"")+'"></label>').join("")+'</div>':'<div class="empty">Primero debes registrar insumos en Inventario.</div>')+
+      '<div class="modal-actions"><button class="button primary" type="submit">Guardar receta</button></div></form>';
+    $("#recipe-form").addEventListener("submit",async event=>{
+      event.preventDefault();
+      const ingredients=[...event.currentTarget.querySelectorAll("[data-ingredient-id]")].filter(input=>input.value.trim()!=="").map(input=>({inventoryItemId:input.dataset.ingredientId,quantityPerUnit:Number(input.value)}));
+      if(!ingredients.length || ingredients.some(item=>!Number.isFinite(item.quantityPerUnit)||item.quantityPerUnit<=0)){
+        notify("Agrega al menos un insumo con una cantidad mayor que cero.");return;
+      }
+      const payload={restaurantId:activeRestaurantId,menuItemId, instructions:String(new FormData(event.currentTarget).get("instructions")||""),ingredients};
+      try{
+        await restaurantApi("/api/recipes",{method:"PUT",body:JSON.stringify(payload)});
+        notify("Receta guardada correctamente.");
+        await renderMenuManagement();
+      }catch(error){notify(error.message||"No se pudo guardar la receta.");}
+    });
+  }
+
   function renderFinance(){
     const income=state.orders.filter(o=>o.status==="Entregado").reduce((s,o)=>s+o.amount,0);
     const expenses=financeExpenses.reduce((s,e)=>s+e.amount,0);
@@ -619,6 +717,7 @@
   showView=function(name){
     originalShowView(name);
     $("#breadcrumb").textContent=moduleNames[name]||({overview:"Resumen",orders:"Pedidos",agents:"Centro de agentes",activity:"Registro de actividad"})[name]||"Resumen";
+    if(name==="menu")renderMenuManagement();
     if(name==="finance")renderFinance();
     if(name==="inventory")renderInventory();
     if(name==="alerts")renderOperationalAlerts();
