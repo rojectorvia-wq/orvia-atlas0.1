@@ -202,6 +202,34 @@ test("owner can acknowledge and resolve alerts without running supplier-due eval
   }
 });
 
+test("staff cannot acknowledge or resolve operational alerts", async () => {
+  activeUserId = "staff-a";
+  for (const action of ["acknowledge", "resolve"]) {
+    queryLog.length = 0;
+    const res = response();
+    await alertsHandler({ method: "PATCH", headers: {}, body: {
+      restaurantId: "11111111-1111-4111-8111-111111111111",
+      alertId: "66666666-6666-4666-8666-666666666666",
+      action
+    } }, res);
+    assert.equal(res.statusCode, 403);
+    assert.equal(queryLog.some(entry => entry.statement.includes("UPDATE operational_alerts")), false);
+  }
+});
+
+test("a user cannot update alerts in another restaurant", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await alertsHandler({ method: "PATCH", headers: {}, body: {
+    restaurantId: "22222222-2222-4222-8222-222222222222",
+    alertId: "66666666-6666-4666-8666-666666666666",
+    action: "resolve"
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(entry => entry.statement.includes("UPDATE operational_alerts")), false);
+});
+
 test("staff alert reads are tenant-scoped and exclude cash-closing alerts", async () => {
   activeUserId = "staff-a";
   queryLog.length = 0;
