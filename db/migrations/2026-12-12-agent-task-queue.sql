@@ -70,6 +70,7 @@ BEGIN
   SELECT * INTO v_task
     FROM agent_tasks
     WHERE status = 'queued'
+      AND task_type = 'analysis'
       AND available_at <= now()
       AND attempt_count < max_attempts
     ORDER BY available_at, created_at, id
