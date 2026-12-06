@@ -104,7 +104,7 @@ La maqueta de demostración no consulta esta API ni presenta sus datos ficticios
 
 ## Alcance realmente implementado
 
-La migración actual admite las claves `INVENTORY_LOW`, `INVENTORY_ZERO`, `CASH_VARIANCE`, `CASH_CLOSE_MISSING` y `DATA_SOURCE_UNAVAILABLE`. Sin embargo, el evaluador de `POST /api/alerts` solo genera las tres primeras reglas de inventario y caja descritas en el código; `CASH_CLOSE_MISSING` y `DATA_SOURCE_UNAVAILABLE` están reservadas. `MENU_INACTIVE` aparece como idea futura y no está permitida por la restricción `rule_key` de la migración. No debe presentarse ninguna de estas reglas futuras como una función activa.
+La migración base admite `INVENTORY_LOW`, `INVENTORY_ZERO`, `CASH_VARIANCE`, `CASH_CLOSE_MISSING` y `DATA_SOURCE_UNAVAILABLE`. La migración aditiva `2026-12-11-supplier-due-alerts.sql` añade `SUPPLIER_DUE` y el tipo de entidad `supplier_purchase`. El evaluador genera las reglas de inventario, caja y vencimiento de proveedores; `CASH_CLOSE_MISSING` y `DATA_SOURCE_UNAVAILABLE` siguen reservadas. `MENU_INACTIVE` es una idea futura y no está permitida por las restricciones actuales.
 
 ## Estado de despliegue
 
