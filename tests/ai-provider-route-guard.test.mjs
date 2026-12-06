@@ -15,7 +15,7 @@ for (const route of routes) {
 
     const handler = source.slice(handlerStart);
     const guard = handler.indexOf("AI_COST_RESERVATION_NOT_CONNECTED");
-    const denial = handler.indexOf("return json(res, 503", guard);
+    const denial = handler.lastIndexOf("return json(res, 503", guard);
     const providerInvocation = handler.indexOf(route.invocation);
     const gatewayAuth = Math.min(
       ...["await gatewayAuth(", "await gatewayToken("]
@@ -26,8 +26,8 @@ for (const route of routes) {
     );
 
     assert.notEqual(guard, -1, "durable-reservation guard must remain present");
-    assert.ok(denial > guard, "guard must return a service-unavailable response");
-    assert.ok(providerInvocation > denial, "provider invocation must remain after the fail-closed return");
-    assert.ok(gatewayAuth > denial, "provider credentials must not be resolved before the guard");
+    assert.ok(denial >= 0 && denial < guard, "guard must return a service-unavailable response");
+    assert.ok(providerInvocation > guard, "provider invocation must remain after the fail-closed return");
+    assert.ok(gatewayAuth > guard, "provider credentials must not be resolved before the guard");
   });
 }
