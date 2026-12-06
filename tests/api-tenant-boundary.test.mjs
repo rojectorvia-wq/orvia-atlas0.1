@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 let activeUserId = "user-a";
 let recipeIngredientExists = true;
 let cashDateClosed = false;
+let alertEvaluationMode = false;
 const memberships = new Map([
   ["11111111-1111-4111-8111-111111111111:user-a", "owner"],
   ["22222222-2222-4222-8222-222222222222:user-b", "owner"],
@@ -41,7 +42,7 @@ async function sql(strings, ...values) {
   }
   if (statement.includes("FROM financial_transactions")) return [];
   if (statement.includes("FROM inventory_items")) {
-    return [{ id: "item-a", name: "Pan", quantity: 10, unitCostCop: null }];
+    return alertEvaluationMode ? [] : [{ id: "item-a", name: "Pan", quantity: 10, unitCostCop: null }];
   }
   if (statement.includes("FROM purchases p")) return [];
   if (statement.includes("FROM operational_alerts")) return [];
@@ -153,9 +154,11 @@ test("owner alert evaluation includes supplier invoices nearing due date", async
   activeUserId = "user-a";
   queryLog.length = 0;
   const res = response();
+  alertEvaluationMode = true;
   await alertsHandler({ method: "POST", headers: {}, body: {
     restaurantId: "11111111-1111-4111-8111-111111111111"
   } }, res);
+  alertEvaluationMode = false;
   assert.equal(res.statusCode, 200);
   const purchaseQuery = queryLog.find(entry => entry.statement.includes("FROM purchases p"));
   assert.ok(purchaseQuery, "supplier due-date query should run for authorized owner");
