@@ -70,6 +70,16 @@ test("a user without membership cannot enqueue for another restaurant", async ()
   assert.equal(queries.some(q => q.statement.includes("INSERT INTO agent_tasks")), false);
 });
 
+test("reusing an idempotency key with different request content is rejected", async () => {
+  activeUserId = "owner-a"; memberRole = "owner"; recentCount = 0;
+  insertRows = []; existingRows = [{ id: "prior-task", status: "queued", agentId: "jote", requestFingerprint: "different-request" }];
+  queries.length = 0;
+  const res = response();
+  await handler({ method: "POST", headers: {}, body: baseBody }, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error, "La clave de solicitud ya fue utilizada con otra consulta.");
+});
+
 test("invalid idempotency keys are rejected before database access", async () => {
   queries.length = 0;
   const res = response();
