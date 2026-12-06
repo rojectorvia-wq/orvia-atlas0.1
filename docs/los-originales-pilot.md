@@ -11,6 +11,7 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 - La migración NO se ha ejecutado en Neon ni se ha desplegado.
 - Se añadieron APIs de menú, inventario, movimientos de inventario y finanzas; siguen pendientes las pruebas de integración con Neon Preview.
 - JOTE y LUZ reciben contexto operativo de solo lectura desde las tablas de su restaurante cuando la migración esté instalada.
+- LUCY incorpora un resumen acotado del restaurante: estados agregados de pedidos, menú activo, existencias, totales financieros del día y último cierre de caja. Se excluyen nombres de clientes y texto libre de pedidos; las tablas nuevas se marcan como no disponibles hasta que exista su migración.
 - Los agentes continúan en modo de análisis; no se les habilitó modificar existencias, registrar dinero ni contactar clientes.
 
 ## Modelo de datos añadido
@@ -62,6 +63,10 @@ Antes de habilitar el piloto:
 - ejecutar la suite `npm run check`;
 - verificar el endpoint de salud;
 - probar con datos ficticios y obtener aprobación del propietario antes de cargar datos reales.
+
+## Contexto operativo de LUCY
+
+`api/orchestrate.js` construye un snapshot limitado por restaurante para que LUCY y los especialistas tengan contexto real sin exponer datos innecesarios. El snapshot limita el menú a 80 filas y el inventario a 100, incluye solo campos operativos necesarios y calcula ingresos/egresos del día en `America/Bogota`. Las consultas de tablas añadidas son tolerantes a que la migración todavía no esté instalada: marcan el módulo como no disponible, sin inventar datos. Hay pruebas unitarias de límites, campos y disponibilidad en `tests/lucy-restaurant-context.test.mjs`.
 
 ## Próxima secuencia de desarrollo
 
