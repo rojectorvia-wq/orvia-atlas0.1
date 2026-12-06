@@ -10,11 +10,11 @@ Rama afectada: `feat/los-originales-pilot-foundation`
 - El equipo Vercel identificado usa el plan `Hobby`.
 - El proyecto tiene Node.js `24.x` configurado y no tiene framework detectado (`framework: null`).
 - En la consulta más reciente se revisaron los diez despliegues más recientes de la rama; los diez figuran en estado `ERROR`.
-- El despliegue más reciente revisado es `dpl_C6v6ZM1UsFoiXcAxLk43vAKaQTcA`, asociado al commit `1d3bee3b39d7155f8cc4dafe45ef5f43f6fee598` (`ci: run JavaScript reservation repository against PostgreSQL`).
-- Ese despliegue informa `BUILD_FAILED` y `Resource provisioning failed`.
-- El detalle del despliegue indica que el proceso de construcción comenzó y pasó a estado de error en aproximadamente un segundo.
-- La consulta de eventos de compilación para el despliegue más reciente devolvió una lista vacía. Tampoco se obtuvieron eventos útiles en la revisión anterior.
-- GitHub Actions para el mismo commit completó correctamente los jobs `validation` y `tenant-isolation-postgres`, incluida la integración JavaScript contra PostgreSQL desechable.
+- El despliegue más reciente revisado es `dpl_FDCG4kzdkK911UVBkW3BgU9NjXgc`, asociado al commit `c7d3a9549ab5b347a7cfb904317498fbf82667b9` (`test: assert SQL placeholder without regex escaping`).
+- Ese despliegue informa `BUILD_FAILED` y `Resource provisioning failed`; pasó a estado de error aproximadamente un segundo después de iniciar.
+- La consulta de eventos de compilación para ese despliegue devolvió una lista vacía, sin mensaje adicional que permita identificar la causa.
+- GitHub Actions para el mismo commit completó correctamente los jobs `validation` y `tenant-isolation-postgres` (run #548), incluida la integración JavaScript contra PostgreSQL desechable, reservas concurrentes de presupuesto y pagos concurrentes.
+- El despliegue fallido más reciente está vinculado al SHA correcto de la rama, por lo que Vercel sí recibió el commit nuevo; el fallo continúa siendo de aprovisionamiento y no aporta evidencia de un error de compilación de la aplicación.
 - No se modificaron ajustes de Vercel ni variables de entorno, no se ejecutaron migraciones en Neon y no se conectó Preview a Producción.
 
 ## Interpretación prudente
@@ -36,4 +36,4 @@ No se debe cambiar Node 24, seleccionar una máquina de compilación de pago, ac
 
 ## Estado
 
-Diagnóstico ampliado; causa raíz todavía no confirmada. No se modificaron ajustes de Vercel, no se cambiaron variables de entorno, no se inició un nuevo despliegue y no se incurrió en gasto adicional.
+Diagnóstico ampliado actualizado al commit `c7d3a954`; CI está completamente verde, pero Preview de Vercel sigue fallando con `Resource provisioning failed` y sin eventos de compilación. Causa raíz todavía no confirmada. No se modificaron ajustes de Vercel, no se cambiaron variables de entorno, no se inició un nuevo despliegue manual y no se incurrió en gasto adicional.
