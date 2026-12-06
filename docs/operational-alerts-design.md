@@ -32,6 +32,8 @@ La severidad es una clasificación operativa, no una decisión automática. El p
 - `open`: alerta nueva o todavía vigente.
 - `acknowledged`: un usuario autorizado confirmó que la vio.
 - `resolved`: la condición dejó de cumplirse o un usuario autorizado registró una resolución.
+
+En cada evaluación, el servidor también reconcilia alertas abiertas o reconocidas: resuelve las de inventario cuando el insumo ya no está activo o dejó de estar bajo mínimo, y las de caja cuando el cierre ya no presenta diferencia. Después vuelve a generar/actualizar las alertas que sí siguen vigentes. La reconciliación se limita al `restaurant_id` evaluado y registra sus contadores en `activity_log`.
 - `reopened`: concepto de negocio para una condición que reaparece; no es un estado persistido por la implementación actual.
 
 **Límite actual:** la tabla usa una clave única por restaurante y condición. Si una condición resuelta reaparece, el evaluador vuelve a abrir el mismo registro y actualiza sus marcas de tiempo; no crea una ocurrencia histórica independiente. La auditoría de cambios manuales queda en `activity_log`, pero no reemplaza un historial completo de ocurrencias. Antes de producción debe añadirse una tabla de ocurrencias/eventos y pruebas de conservación histórica.
@@ -74,6 +76,7 @@ La severidad es una clasificación operativa, no una decisión automática. El p
 - Un insumo activo con cantidad cero genera alerta crítica.
 - Una diferencia de caja genera alerta con valores COP y fecha local correctos.
 - Repetir el evaluador no crea duplicados activos.
+- Al corregir una existencia o diferencia de caja, la siguiente evaluación resuelve la alerta que ya no corresponde; si la condición reaparece, el mismo registro se vuelve a abrir.
 - Una alerta resuelta que vuelve a dispararse conserva su historial.
 - Staff no puede resolver alertas financieras.
 - Los agentes no pueden escribir ni resolver alertas.
