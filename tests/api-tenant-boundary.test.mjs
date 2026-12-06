@@ -156,3 +156,50 @@ test("staff cannot read cash closings", async () => {
   assert.equal(res.statusCode, 403);
   assert.equal(queryLog.some(query => query.statement.includes("FROM cash_closings")), false);
 });
+
+
+test("a user from restaurant A cannot read restaurant B inventory", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await inventoryHandler({ method: "GET", query: { restaurantId: "22222222-2222-4222-8222-222222222222" }, headers: {} }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("FROM inventory_items")), false);
+});
+
+test("a user from restaurant A cannot register a movement in restaurant B", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await movementHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "22222222-2222-4222-8222-222222222222",
+    itemId: "33333333-3333-4333-8333-333333333333",
+    movementType: "purchase", quantity: 2
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("UPDATE inventory_items")), false);
+});
+
+test("staff cannot create financial transactions", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await financeHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    transactionType: "income", category: "Venta", amountCop: 10000
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO financial_transactions")), false);
+});
+
+test("staff cannot create cash closings", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await cashCloseHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    countedCashCop: 10000
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO cash_closings")), false);
+});
