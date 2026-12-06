@@ -48,6 +48,27 @@ export default async function handler(req, res) {
       return json(res, 403, { code: "AGENT_ROLE_FORBIDDEN", error: `El agente ${label} está disponible solo para el propietario o un encargado.` });
     }
 
+    // Primero se resuelven los reintentos: una tarea ya registrada no consume otra cuota.
+    const dedupeKey = digest(`${user.userId}:analysis:${idempotencyKey}`);
+    const requestFingerprint = digest(`${agentId}\\n${message}`);
+    const findExisting = () => sql`SELECT task.id, task.status, task.agent_id AS "agentId",
+        task.input->>'requestFingerprint' AS "requestFingerprint"
+      FROM agent_tasks AS task
+      JOIN restaurant_members AS current_member
+        ON current_member.restaurant_id = task.restaurant_id
+        AND current_member.clerk_user_id = ${user.userId}
+      WHERE task.restaurant_id = ${restaurantId} AND task.dedupe_key = ${dedupeKey}
+        AND (${agentId !== "luz" && agentId !== "jote"}
+          OR current_member.role IN ('owner', 'manager'))
+      LIMIT 1`;
+    const prior = await findExisting();
+    if (prior.length) {
+      if (prior[0].agentId !== agentId || prior[0].requestFingerprint !== requestFingerprint) {
+        return json(res, 409, { error: "La clave de solicitud ya fue utilizada con otra consulta." });
+      }
+      return json(res, 202, { taskId: prior[0].id, status: prior[0].status, deduplicated: true, actionsExecuted: false });
+    }
+
     const recent = await sql`SELECT count(*)::int AS total FROM agent_tasks
       WHERE restaurant_id = ${restaurantId} AND requested_by = ${user.userId}
       AND created_at > now() - (${RATE_WINDOW_MINUTES} * interval '1 minute')`;
@@ -55,9 +76,6 @@ export default async function handler(req, res) {
       return json(res, 429, { code: "AGENT_RATE_LIMIT", error: "Alcanzaste el límite temporal de consultas. Espera unos minutos." });
     }
 
-    // La clave queda vinculada al usuario y al restaurante; nunca se acepta un dedupe_key del cliente.
-    const dedupeKey = digest(`${user.userId}:analysis:${idempotencyKey}`);
-    const requestFingerprint = digest(`${agentId}\\n${message}`);
     const input = { message, requestedRole: access[0].role, requestFingerprint };
     const inserted = await sql`INSERT INTO agent_tasks
       (restaurant_id, agent_id, requested_by, task_type, input, status, dedupe_key, max_attempts)
@@ -74,8 +92,7 @@ export default async function handler(req, res) {
       return json(res, 202, { taskId: inserted[0].id, status: "queued", deduplicated: false, actionsExecuted: false });
     }
 
-    const existing = await sql`SELECT id, status, agent_id AS "agentId", input->>'requestFingerprint' AS "requestFingerprint" FROM agent_tasks
-      WHERE restaurant_id = ${restaurantId} AND dedupe_key = ${dedupeKey} LIMIT 1`;
+    const existing = await findExisting();
     if (!existing.length) {
       const currentAccess = await sql`SELECT role FROM restaurant_members
         WHERE restaurant_id = ${restaurantId} AND clerk_user_id = ${user.userId} LIMIT 1`;
