@@ -41,7 +41,7 @@ BEGIN
   IF p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 100 THEN
     RAISE EXCEPTION 'INVALID_WORKER_ID' USING ERRCODE = '22023';
   END IF;
-  IF p_lease_seconds NOT BETWEEN 15 AND 600 THEN
+  IF p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 600 THEN
     RAISE EXCEPTION 'INVALID_LEASE_SECONDS' USING ERRCODE = '22023';
   END IF;
 
@@ -64,8 +64,8 @@ BEGIN
       AND available_at <= now()
       AND attempt_count < max_attempts
     ORDER BY available_at, created_at, id
-    FOR UPDATE SKIP LOCKED
-    LIMIT 1;
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED;
 
   IF NOT FOUND THEN
     RETURN;
@@ -126,7 +126,7 @@ DECLARE
   v_task agent_tasks;
   v_next_status TEXT;
 BEGIN
-  IF p_retry_delay_seconds NOT BETWEEN 1 AND 3600 THEN
+  IF p_retry_delay_seconds IS NULL OR p_retry_delay_seconds NOT BETWEEN 1 AND 3600 THEN
     RAISE EXCEPTION 'INVALID_RETRY_DELAY' USING ERRCODE = '22023';
   END IF;
 
