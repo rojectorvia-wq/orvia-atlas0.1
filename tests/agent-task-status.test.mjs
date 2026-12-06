@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 let activeUserId = "owner-a";
 let memberRole = "owner";
+let queryRole = "owner";
 let taskRows = [];
 const queries = [];
 
@@ -10,7 +11,7 @@ async function sql(strings, ...values) {
   const statement = strings.join("?");
   queries.push({ statement, values });
   if (statement.includes("FROM restaurant_members")) return memberRole ? [{ role: memberRole }] : [];
-  if (statement.includes("FROM agent_tasks")) return taskRows;
+  if (statement.includes("FROM agent_tasks")) return taskRows.map(row => ({ ...row, currentRole: queryRole }));
   throw new Error("UNEXPECTED_TEST_QUERY");
 }
 
@@ -34,7 +35,7 @@ const query = {
 };
 
 test("restaurant member can read status and completed answer of own task", async () => {
-  activeUserId = "staff-a"; memberRole = "staff"; queries.length = 0;
+  activeUserId = "staff-a"; memberRole = "staff"; queryRole = "staff"; queries.length = 0;
   taskRows = [{ id: query.taskId, agentId: "nani", taskType: "analysis", status: "completed",
     result: { answer: "Informe disponible" }, errorCode: null, createdAt: "now", updatedAt: "now", currentRole: "staff" }];
   const res = response();
@@ -49,7 +50,7 @@ test("restaurant member can read status and completed answer of own task", async
 });
 
 test("staff cannot retrieve financial or inventory results after role downgrade", async () => {
-  activeUserId = "staff-a"; memberRole = "staff";
+  activeUserId = "staff-a"; memberRole = "staff"; queryRole = "staff";
   for (const agentId of ["luz", "jote"]) {
     taskRows = [{ id: query.taskId, agentId, taskType: "analysis", status: "completed",
       result: { answer: "Contenido restringido" }, errorCode: null, currentRole: "staff" }];
@@ -61,14 +62,14 @@ test("staff cannot retrieve financial or inventory results after role downgrade"
 });
 
 test("user cannot retrieve another member's task", async () => {
-  activeUserId = "staff-b"; memberRole = "staff"; taskRows = [];
+  activeUserId = "staff-b"; memberRole = "staff"; queryRole = "staff"; taskRows = [];
   const res = response();
   await handler({ method: "GET", query }, res);
   assert.equal(res.statusCode, 404);
 });
 
 test("non-member cannot read task status", async () => {
-  activeUserId = "outsider"; memberRole = null; taskRows = []; queries.length = 0;
+  activeUserId = "outsider"; memberRole = null; queryRole = "staff"; taskRows = []; queries.length = 0;
   const res = response();
   await handler({ method: "GET", query }, res);
   assert.equal(res.statusCode, 403);
@@ -85,7 +86,7 @@ test("invalid identifiers are rejected before database access", async () => {
 
 
 test("task result query rechecks the current membership role in the same SQL statement", async () => {
-  activeUserId = "staff-a"; memberRole = "owner"; queries.length = 0;
+  activeUserId = "staff-a"; memberRole = "owner"; queryRole = "staff"; queries.length = 0;
   taskRows = [{ id: query.taskId, agentId: "luz", taskType: "analysis", status: "completed",
     result: { answer: "Finanzas" }, errorCode: null, currentRole: "staff" }];
   const res = response();
