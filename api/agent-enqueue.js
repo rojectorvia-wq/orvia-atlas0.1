@@ -61,7 +61,13 @@ export default async function handler(req, res) {
     const input = { message, requestedRole: access[0].role, requestFingerprint };
     const inserted = await sql`INSERT INTO agent_tasks
       (restaurant_id, agent_id, requested_by, task_type, input, status, dedupe_key, max_attempts)
-      VALUES (${restaurantId}, ${agentId}, ${user.userId}, 'analysis', ${JSON.stringify(input)}::jsonb, 'queued', ${dedupeKey}, 3)
+      SELECT ${restaurantId}, ${agentId}, ${user.userId}, 'analysis',
+        ${JSON.stringify(input)}::jsonb, 'queued', ${dedupeKey}, 3
+      FROM restaurant_members AS current_member
+      WHERE current_member.restaurant_id = ${restaurantId}
+        AND current_member.clerk_user_id = ${user.userId}
+        AND (${agentId !== "luz" && agentId !== "jote"}
+          OR current_member.role IN ('owner', 'manager'))
       ON CONFLICT (restaurant_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
       RETURNING id, status`;
     if (inserted.length) {
@@ -70,7 +76,16 @@ export default async function handler(req, res) {
 
     const existing = await sql`SELECT id, status, agent_id AS "agentId", input->>'requestFingerprint' AS "requestFingerprint" FROM agent_tasks
       WHERE restaurant_id = ${restaurantId} AND dedupe_key = ${dedupeKey} LIMIT 1`;
-    if (!existing.length || existing[0].agentId !== agentId || existing[0].requestFingerprint !== requestFingerprint) {
+    if (!existing.length) {
+      const currentAccess = await sql`SELECT role FROM restaurant_members
+        WHERE restaurant_id = ${restaurantId} AND clerk_user_id = ${user.userId} LIMIT 1`;
+      if (!currentAccess.length) return json(res, 403, { error: "Ya no tienes acceso a este restaurante." });
+      if (["luz", "jote"].includes(agentId) && !["owner", "manager"].includes(currentAccess[0].role)) {
+        return json(res, 403, { code: "AGENT_ROLE_FORBIDDEN", error: "Tu rol actual no permite solicitar este análisis." });
+      }
+      return json(res, 429, { code: "AGENT_RATE_LIMIT", error: "No se pudo registrar otra consulta dentro del límite temporal." });
+    }
+    if (existing[0].agentId !== agentId || existing[0].requestFingerprint !== requestFingerprint) {
       return json(res, 409, { error: "La clave de solicitud ya fue utilizada con otra consulta." });
     }
     return json(res, 202, { taskId: existing[0].id, status: existing[0].status, deduplicated: true, actionsExecuted: false });
