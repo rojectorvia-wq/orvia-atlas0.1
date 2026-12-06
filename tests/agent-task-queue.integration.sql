@@ -42,6 +42,18 @@ BEGIN
     RAISE EXCEPTION 'TASK_NOT_COMPLETED';
   END IF;
 
+  -- An expired lease exhausts a one-attempt task instead of retrying forever.
+  INSERT INTO agent_tasks (restaurant_id, agent_id, requested_by, task_type, status, max_attempts, dedupe_key)
+  VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'jote', 'queue-owner-a', 'analysis', 'queued', 1, 'queue-expired-test');
+  SELECT * INTO v_claim FROM orvia_claim_agent_task('worker-expiry', 30);
+  IF v_claim.dedupe_key <> 'queue-expired-test' THEN RAISE EXCEPTION 'EXPIRY_TASK_NOT_CLAIMED'; END IF;
+  UPDATE agent_tasks SET lease_expires_at = now() - interval '1 second' WHERE id = v_claim.id;
+  PERFORM * FROM orvia_claim_agent_task('worker-recovery', 30);
+  IF (SELECT status FROM agent_tasks WHERE id = v_claim.id) <> 'failed'
+     OR (SELECT error_code FROM agent_tasks WHERE id = v_claim.id) <> 'TASK_LEASE_EXHAUSTED' THEN
+    RAISE EXCEPTION 'EXPIRED_LEASE_NOT_EXHAUSTED';
+  END IF;
+
   -- A duplicate key in the same tenant is rejected, while another tenant may reuse it.
   BEGIN
     INSERT INTO agent_tasks (restaurant_id, agent_id, requested_by, task_type, status, dedupe_key)
