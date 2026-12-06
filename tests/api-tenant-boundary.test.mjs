@@ -43,6 +43,7 @@ async function sql(strings, ...values) {
   if (statement.includes("FROM inventory_items")) {
     return [{ id: "item-a", name: "Pan", quantity: 10, unitCostCop: null }];
   }
+  if (statement.includes("FROM purchases p")) return [];
   if (statement.includes("FROM operational_alerts")) return [];
   if (statement.includes("FROM cash_closings")) return [];
   if (statement.includes("UPDATE operational_alerts")) return [];
@@ -145,6 +146,21 @@ test("staff cannot register inventory movements", async () => {
   } }, res);
   assert.equal(res.statusCode, 403);
   assert.equal(queryLog.some(query => query.statement.includes("UPDATE inventory_items")), false);
+});
+
+
+test("owner alert evaluation includes supplier invoices nearing due date", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await alertsHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111"
+  } }, res);
+  assert.equal(res.statusCode, 200);
+  const purchaseQuery = queryLog.find(entry => entry.statement.includes("FROM purchases p"));
+  assert.ok(purchaseQuery, "supplier due-date query should run for authorized owner");
+  assert.ok(purchaseQuery.statement.includes("p.restaurant_id = ?"));
+  assert.ok(purchaseQuery.statement.includes("p.due_date <= (now() AT TIME ZONE 'America/Bogota')::date + 7"));
 });
 
 test("staff alert reads are tenant-scoped and exclude cash-closing alerts", async () => {
