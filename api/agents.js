@@ -195,6 +195,15 @@ export default async function handler(req, res) {
       return json(res, 400, { error: `Escribe una consulta de 1 a ${MAX_MESSAGE_LENGTH} caracteres.` });
     }
 
+    // Rechazar al personal antes de crear tareas o consumir recursos del modelo.
+    if (agentId === "luz" && !["owner", "manager"].includes(access[0].role)) {
+      return json(res, 403, {
+        code: "AGENT_ROLE_FORBIDDEN",
+        error: "El agente financiero está disponible solo para el propietario o un encargado.",
+        actionsExecuted: false
+      });
+    }
+
     const token = await gatewayAuth();
     const model = process.env.AI_GATEWAY_MODEL || "";
     if (!token || !model) {
@@ -249,10 +258,6 @@ export default async function handler(req, res) {
       await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail) VALUES (${restaurantId}, ${user.userId}, 'agent.analysis.completed', ${JSON.stringify({ agentId, taskId })}::jsonb)`;
       return json(res, 200, { taskId, agentId, agentName: agent.name, status: "completed", answer: result.answer, usage: result.usage, research: { attempted: research.attempted, available: research.available, reason: research.reason, sources: research.sources.map(({ title, url, publishedDate }) => ({ title, url, publishedDate })), priorKnowledgeUsed: priorKnowledge.length }, actionsExecuted: false });
     } catch (error) {
-      if (error?.code === "AGENT_ROLE_FORBIDDEN") {
-        await sql`UPDATE agent_tasks SET status = 'failed', error_code = 'AGENT_ROLE_FORBIDDEN', updated_at = now() WHERE id = ${taskId} AND restaurant_id = ${restaurantId}`;
-        return json(res, 403, { code: "AGENT_ROLE_FORBIDDEN", error: "El agente financiero está disponible solo para el propietario o un encargado.", actionsExecuted: false });
-      }
       const safe = safeGatewayError(error);
       await sql`UPDATE agent_tasks SET status = 'failed', error_code = ${safe.code}, result = ${JSON.stringify({ modelBudget: modelBudget.snapshot(), modelUsage: modelUsage.snapshot(), modelUsageSummary: modelUsage.summary() })}::jsonb, updated_at = now() WHERE id = ${taskId} AND restaurant_id = ${restaurantId}`;
       return json(res, safe.status, { taskId, code: safe.code, error: safe.message, actionsExecuted: false });
