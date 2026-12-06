@@ -32,6 +32,12 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 
 `cash_closings` conserva un cierre por restaurante y fecha local de Colombia, con efectivo inicial, ingresos/egresos en efectivo, efectivo esperado, efectivo contado, diferencia y totales no efectivo. El cierre es único por día y deja auditoría. La API financiera rechaza movimientos retroactivos para una fecha que ya tenga cierre registrado. Puede relacionar un ingreso con un pedido del mismo restaurante. Los movimientos financieros no deben confundirse con facturación estimada ni con pedidos que todavía no se han entregado o cobrado.
 
+## Interfaz administrativa añadida
+
+- El módulo autenticado `Menú y recetas` consulta menú, inventario y recetas del restaurante seleccionado.
+- Propietarios y encargados pueden crear productos y configurar ingredientes/cantidades por unidad; el personal solo puede consultar.
+- La maqueta ficticia conserva sus datos locales y no modifica las tablas reales. La interfaz requiere que Vercel Preview y Neon Preview estén configurados antes de operar.
+
 ## APIs añadidas
 
 - `api/menu.js`: lectura del menú y creación/edición de productos, con permisos owner/manager y auditoría.
