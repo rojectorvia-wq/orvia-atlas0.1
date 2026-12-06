@@ -6,7 +6,15 @@ Preparar el flujo común para Los Originales y futuros restaurantes: pedido deta
 
 ## Estado
 
-Se añadió una migración aditiva de estructura. **No se ha aplicado a Neon ni a producción. La migración de enlace contable también permanece pendiente.** Todavía no existe una API que ejecute todo el flujo; esta entrega prepara y prueba las restricciones de base de datos.
+Se añadió una migración aditiva de estructura. **No se ha aplicado a Neon ni a producción. La migración de enlace contable también permanece pendiente.** Se incorporó la API y la función atómica en el branch, pero aún no se han validado contra una rama Neon Preview ni habilitado para el piloto.
+
+## Implementación en curso
+
+- La creación estructurada de pedidos acepta IDs de menú y cantidades; el servidor calcula los precios y el total desde el menú vigente, guarda las líneas y audita el evento en una transacción.
+- Los pedidos estructurados usan clave de idempotencia; un reintento equivalente devuelve el pedido existente y una clave reutilizada con contenido distinto se rechaza.
+- `api/order-payment.js` llama a una función PostgreSQL que captura el pago, valida saldo, registra el ingreso enlazado, actualiza el estado y, al completar el pago, descuenta recetas e inventario de forma atómica.
+- Los pagos parciales no consumen inventario. Un fallo por falta de stock revierte el pago y el ingreso de ese intento.
+- Solo owner/manager puede confirmar pagos. El cierre de caja bloquea la misma fila del restaurante para serializarse con el cobro.
 
 ## Modelo incorporado
 
@@ -38,4 +46,4 @@ Las claves foráneas compuestas impiden enlazar líneas, recetas, pagos o consum
 
 ## Siguiente trabajo
 
-Implementar un servicio transaccional de confirmación de pago que aplique estas reglas, añadir pruebas de reintentos y concurrencia, y solo después conectar la interfaz del punto de venta.
+Ejecutar y revisar la nueva suite CI; añadir pruebas de concurrencia y del comportamiento de cierre de caja; después validar en Neon Preview aislado y conectar la interfaz del punto de venta.
