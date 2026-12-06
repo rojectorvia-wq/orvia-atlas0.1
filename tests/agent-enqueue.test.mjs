@@ -13,15 +13,15 @@ const queries = [];
 async function sql(strings, ...values) {
   const statement = strings.join("?");
   queries.push({ statement, values });
+  if (statement.includes("INSERT INTO agent_tasks")) {
+    if (statement.includes("FROM restaurant_members AS current_member") && ["luz", "jote"].includes(values[1]) && !["owner", "manager"].includes(currentRole)) return [];
+    return insertRows;
+  }
   if (statement.includes("FROM restaurant_members")) {
     const role = roleChecks++ === 0 ? memberRole : currentRole;
     return role ? [{ role }] : [];
   }
   if (statement.includes("SELECT count(*)::int AS total FROM agent_tasks")) return [{ total: recentCount }];
-  if (statement.includes("INSERT INTO agent_tasks")) {
-    if (statement.includes("FROM restaurant_members AS current_member") && ["luz", "jote"].includes(values[1]) && !["owner", "manager"].includes(currentRole)) return [];
-    return insertRows;
-  }
   if (statement.includes("SELECT id, status, agent_id AS")) return existingRows;
   throw new Error("UNEXPECTED_TEST_QUERY");
 }
