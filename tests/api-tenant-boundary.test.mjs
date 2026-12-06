@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 let activeUserId = "user-a";
 let recipeIngredientExists = true;
+let cashDateClosed = false;
 const memberships = new Map([
   ["11111111-1111-4111-8111-111111111111:user-a", "owner"],
   ["22222222-2222-4222-8222-222222222222:user-b", "owner"],
@@ -13,6 +14,10 @@ const queryLog = [];
 async function sql(strings, ...values) {
   const statement = strings.join("?");
   queryLog.push({ statement, values });
+  if (statement.includes("WITH locked_restaurant") && statement.includes("INSERT INTO financial_transactions")) {
+    return cashDateClosed ? [] : [{ id: "finance-a", transactionType: "expense", category: "Insumos", amountCop: 5000 }];
+  }
+  if (statement.includes("INSERT INTO cash_closings")) return [{ id: "closing-a", cashDifferenceCop: 0 }];
   if (statement.includes("FROM restaurant_members")) {
     const role = memberships.get(`${values[0]}:${values[1]}`);
     return role ? [{ role }] : [];
@@ -320,4 +325,43 @@ test("owner can save a recipe only after ingredient ownership is verified", asyn
   assert.ok(saveQuery, "recipe and ingredients should be persisted in one SQL statement");
   assert.ok(saveQuery.statement.includes("jsonb_to_recordset"));
   assert.ok(saveQuery.statement.includes("INSERT INTO activity_log"));
+});
+
+
+test("owner financial entries serialize with cash closing and audit", async () => {
+  activeUserId = "user-a";
+  cashDateClosed = false;
+  queryLog.length = 0;
+  const res = response();
+  await financeHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    transactionType: "expense",
+    category: "Insumos",
+    description: "Compra de prueba",
+    amountCop: 5000,
+    paymentMethod: "efectivo"
+  } }, res);
+  assert.equal(res.statusCode, 201);
+  const write = queryLog.find(query => query.statement.includes("WITH locked_restaurant") && query.statement.includes("INSERT INTO financial_transactions"));
+  assert.ok(write, "financial entry should lock the restaurant row before checking its closing date");
+  assert.ok(write.statement.includes("FOR UPDATE"));
+  assert.ok(write.statement.includes("FROM cash_closings"));
+  assert.ok(write.statement.includes("INSERT INTO activity_log"));
+});
+
+test("financial entries are rejected when the day has already been closed", async () => {
+  activeUserId = "user-a";
+  cashDateClosed = true;
+  queryLog.length = 0;
+  const res = response();
+  await financeHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    transactionType: "expense",
+    category: "Insumos",
+    amountCop: 5000,
+    paymentMethod: "efectivo"
+  } }, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.includes("caja"), true);
+  cashDateClosed = false;
 });
