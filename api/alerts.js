@@ -1,0 +1,125 @@
+import { z } from "zod";
+import { requireUser } from "./_lib/auth.js";
+import { db } from "./_lib/db.js";
+import { json, methodNotAllowed } from "./_lib/http.js";
+
+function bodyOf(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  if (typeof req.body === "string") { try { return JSON.parse(req.body); } catch { return {}; } }
+  return {};
+}
+
+const inputSchema = z.object({ restaurantId: z.string().uuid() });
+
+async function getAccess(sql, restaurantId, userId) {
+  const rows = await sql`SELECT role FROM restaurant_members
+    WHERE restaurant_id = ${restaurantId} AND clerk_user_id = ${userId} LIMIT 1`;
+  return rows[0] || null;
+}
+
+async function upsertAlert(sql, restaurantId, alert) {
+  return sql`INSERT INTO operational_alerts
+    (restaurant_id, rule_key, entity_type, entity_id, severity, title, message, dedupe_key)
+    VALUES (${restaurantId}, ${alert.ruleKey}, ${alert.entityType}, ${alert.entityId},
+      ${alert.severity}, ${alert.title}, ${alert.message}, ${alert.dedupeKey})
+    ON CONFLICT (restaurant_id, dedupe_key) DO UPDATE SET
+      rule_key = EXCLUDED.rule_key,
+      entity_type = EXCLUDED.entity_type,
+      entity_id = EXCLUDED.entity_id,
+      severity = EXCLUDED.severity,
+      title = EXCLUDED.title,
+      message = EXCLUDED.message,
+      status = CASE WHEN operational_alerts.status = 'resolved'
+        THEN 'open' ELSE operational_alerts.status END,
+      detected_at = CASE WHEN operational_alerts.status = 'resolved'
+        THEN now() ELSE operational_alerts.detected_at END,
+      resolved_at = CASE WHEN operational_alerts.status = 'resolved'
+        THEN NULL ELSE operational_alerts.resolved_at END,
+      updated_at = now()
+    RETURNING id`;
+}
+
+export default async function handler(req, res) {
+  if (![ "GET", "POST" ].includes(req.method)) return methodNotAllowed(res, ["GET", "POST"]);
+  const user = await requireUser(req);
+  if (!user) return json(res, 401, { error: "Inicia sesión para continuar." });
+
+  try {
+    const sql = db();
+    const source = req.method === "GET" ? req.query : bodyOf(req);
+    const parsed = inputSchema.safeParse({ restaurantId: String(source.restaurantId || "") });
+    if (!parsed.success) return json(res, 400, { error: "Restaurante no válido." });
+    const { restaurantId } = parsed.data;
+    const access = await getAccess(sql, restaurantId, user.userId);
+    if (!access) return json(res, 403, { error: "No tienes acceso a este restaurante." });
+
+    if (req.method === "GET") {
+      const alerts = await sql`SELECT id, rule_key AS "ruleKey", entity_type AS "entityType",
+        entity_id AS "entityId", severity, status, title, message, detected_at AS "detectedAt",
+        acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"
+        FROM operational_alerts WHERE restaurant_id = ${restaurantId}
+        ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
+          detected_at DESC LIMIT 200`;
+      return json(res, 200, { alerts });
+    }
+
+    if (![ "owner", "manager" ].includes(access.role)) {
+      return json(res, 403, { error: "Solo el propietario o un encargado puede evaluar alertas." });
+    }
+
+    const [inventory, closings] = await Promise.all([
+      sql`SELECT id, name, quantity, minimum_quantity AS "minimumQuantity"
+        FROM inventory_items WHERE restaurant_id = ${restaurantId} AND is_active = TRUE
+          AND quantity <= minimum_quantity ORDER BY quantity ASC LIMIT 300`,
+      sql`SELECT id, closing_date AS "closingDate", cash_difference_cop AS "cashDifferenceCop"
+        FROM cash_closings WHERE restaurant_id = ${restaurantId}
+          AND cash_difference_cop <> 0 ORDER BY closing_date DESC LIMIT 30`
+    ]);
+
+    const created = [];
+    for (const item of inventory) {
+      const zero = Number(item.quantity) === 0;
+      const ruleKey = zero ? "INVENTORY_ZERO" : "INVENTORY_LOW";
+      const result = await upsertAlert(sql, restaurantId, {
+        ruleKey, entityType: "inventory_item", entityId: item.id,
+        severity: zero ? "critical" : "warning",
+        title: zero ? "Insumo agotado" : "Inventario bajo",
+        message: zero
+          ? `${item.name}: existencia actual en cero.`
+          : `${item.name}: existencia ${item.quantity}; mínimo configurado ${item.minimumQuantity}.`,
+        dedupeKey: `inventory:${item.id}`
+      });
+      if (result[0]) created.push(result[0].id);
+    }
+
+    for (const closing of closings) {
+      const result = await upsertAlert(sql, restaurantId, {
+        ruleKey: "CASH_VARIANCE", entityType: "cash_closing", entityId: closing.id,
+        severity: "warning", title: "Diferencia en cierre de caja",
+        message: `Cierre ${closing.closingDate}: diferencia de ${closing.cashDifferenceCop} COP.`,
+        dedupeKey: `cash-variance:${closing.id}`
+      });
+      if (result[0]) created.push(result[0].id);
+    }
+
+    await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
+      VALUES (${restaurantId}, ${user.userId}, 'alerts.evaluated',
+        ${JSON.stringify({ evaluatedInventoryItems: inventory.length, cashClosingsWithVariance: closings.length })}::jsonb)`;
+
+    const alerts = await sql`SELECT id, rule_key AS "ruleKey", entity_type AS "entityType",
+      entity_id AS "entityId", severity, status, title, message, detected_at AS "detectedAt"
+      FROM operational_alerts WHERE restaurant_id = ${restaurantId}
+      AND status <> 'resolved'
+      ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
+        detected_at DESC LIMIT 200`;
+    return json(res, 200, { evaluated: true, alerts, refreshedCount: created.length });
+  } catch (error) {
+    const missingDb = error?.message === "DATABASE_URL_NOT_CONFIGURED";
+    const missingAlerts = error?.code === "42P01";
+    return json(res, missingDb || missingAlerts ? 503 : 500, {
+      error: missingDb ? "La base de datos aún no está conectada."
+        : missingAlerts ? "Falta aplicar la migración de alertas en Neon Preview."
+        : "No se pudieron consultar o evaluar las alertas."
+    });
+  }
+}
