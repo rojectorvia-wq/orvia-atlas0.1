@@ -171,7 +171,7 @@ BEGIN
 
   RETURN v_next_status;
 END;
-$;
+$$;
 
 -- The queue has no worker enabled yet. Keep worker entry points private by default;
 -- the migration owner can still run them in disposable tests. Grant a dedicated
