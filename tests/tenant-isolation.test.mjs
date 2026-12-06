@@ -9,7 +9,6 @@ const files = {
   cashClose: "api/cash-close.js",
   finance: "api/finance.js",
   menu: "api/menu.js",
-  cashClose: "api/cash-close.js",
   alerts: "api/alerts.js",
   agents: "api/agents.js"
 };
@@ -32,7 +31,7 @@ test("tenant-sensitive endpoints require membership in the requested restaurant"
 test("inventory, menu, finance and cash data reads are scoped by restaurant_id", async () => {
   const expectations = [
     ["inventory", /FROM inventory_items WHERE restaurant_id = \$\{restaurantId\}/],
-    ["orders", /FROM orders WHERE restaurant_id = \\$\\{restaurantId\\}/],
+    ["orders", /FROM orders WHERE restaurant_id = \$\{restaurantId\}/],
     ["movements", /WHERE id = \$\{v\.itemId\} AND restaurant_id = \$\{v\.restaurantId\}/],
     ["finance", /FROM financial_transactions WHERE restaurant_id = \$\{restaurantId\}/],
     ["menu", /FROM menu_items WHERE restaurant_id = \$\{restaurantId\}/],
@@ -70,5 +69,5 @@ test("staff cannot invoke the financial agent before a task is created", async (
 
 test("order updates are scoped to the authenticated restaurant", async () => {
   const code = await source("orders");
-  assert.match(code, /WHERE id = \\$\\{v\\.orderId\\} AND restaurant_id = \\$\\{v\\.restaurantId\\}/);
+  assert.match(code, /WHERE id = \$\{v\.orderId\} AND restaurant_id = \$\{v\.restaurantId\}/);
 });
