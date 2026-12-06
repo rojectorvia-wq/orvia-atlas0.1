@@ -9,6 +9,7 @@ on:
       - orvia-0.6-impulso
       - feat/orvia-cost-guardrails-0.6
       - feat/orvia-ai-core-0.7
+      - feat/los-originales-pilot-foundation
   pull_request:
     branches:
       - orvia-0.2-nebula
@@ -16,6 +17,7 @@ on:
       - orvia-0.5-autopiloto
       - orvia-0.6-impulso
       - feat/orvia-cost-guardrails-0.6
+      - feat/orvia-ai-core-0.7
 
 jobs:
   validation:
@@ -31,3 +33,77 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Run syntax checks and unit tests
         run: npm run check
+
+
+  tenant-isolation-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: orvia_test
+          POSTGRES_PASSWORD: orvia_test_only
+          POSTGRES_DB: orvia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U orvia_test -d orvia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js for PostgreSQL repository integration
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated PostgreSQL test driver
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund pg@8.16.3
+      - name: Apply base schema and pilot migration to disposable PostgreSQL
+        env:
+          PGPASSWORD: orvia_test_only
+        run: |
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/schema.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-05-los-originales-pilot-foundation.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-06-order-fulfillment.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-07-payment-ledger-link.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-07-atomic-order-payment.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-08-suppliers.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-09-purchases-and-supplier-payments.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-10-purchase-due-dates.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-06-operational-alerts.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-11-supplier-due-alerts.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-12-agent-task-queue.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-13-model-cost-reservations.sql
+      - name: Verify tenant isolation constraints with two test restaurants
+        env:
+          PGPASSWORD: orvia_test_only
+        run: |
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/tenant-isolation.integration.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/order-fulfillment.integration.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/order-payment.integration.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/purchases.integration.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/supplier-due-alerts.integration.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/agent-task-queue.integration.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/model-cost-reservations.integration.sql
+      - name: Verify concurrent model budget reservations are serialized
+        env:
+          PGPASSWORD: orvia_test_only
+          PGHOST: localhost
+          PGUSER: orvia_test
+          PGDATABASE: orvia_test
+        run: bash tests/model-cost-reservations-concurrency.sh
+
+      - name: Verify JavaScript reservation repository against real PostgreSQL
+        env:
+          ORVIA_TEST_DATABASE_URL: postgres://orvia_test:orvia_test_only@localhost:5432/orvia_test
+        run: node tests/model-reservation-postgres.integration.mjs
+
+      - name: Verify concurrent order payments are serialized
+        env:
+          PGPASSWORD: orvia_test_only
+          PGHOST: localhost
+          PGUSER: orvia_test
+          PGDATABASE: orvia_test
+        run: bash tests/order-payment-concurrency.sh

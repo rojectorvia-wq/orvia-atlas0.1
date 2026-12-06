@@ -65,6 +65,12 @@
         <div class="page-heading"><div><div class="eyebrow">INTELIGENCIA Y AUTOMATIZACIÓN</div><h1>Centro de agentes</h1><p>Once especialistas coordinados bajo supervisión y permisos.</p></div></div>
         <div class="notice"><span>ⓘ</span><p>Esta pantalla define el equipo objetivo. Modo demostración: consulta a cada especialista y observa el flujo de coordinación. Las respuestas son simuladas y no realizan cambios reales.</p></div>
         <div class="agents-grid" id="agents-grid"></div>
+        <section class="panel agent-task-panel">
+          <div class="panel-heading"><div><h2>Seguimiento de tareas</h2><p>Estado real de las consultas registradas por los agentes.</p></div><button class="text-button" id="agent-tasks-refresh" type="button">Actualizar</button></div>
+          <div id="agent-task-summary" class="stats-grid"><div class="empty">Conecta un restaurante para consultar tareas.</div></div>
+          <div id="agent-task-list" class="agent-task-list"><div class="empty">El historial aparecerá cuando haya tareas registradas.</div></div>
+          <p class="muted small" id="agent-task-access-note">Vista de dirección · solo lectura · no ejecuta tareas ni aprueba acciones.</p>
+        </section>
       </section>
 
       <section class="view" id="view-activity">

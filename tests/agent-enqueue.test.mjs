@@ -1,0 +1,89 @@
+import { mock, test } from "node:test";
+import assert from "node:assert/strict";
+
+let activeUserId = "owner-a";
+let memberRole = "owner";
+let recentCount = 0;
+let insertRows = [{ id: "queued-task-1", status: "queued" }];
+let existingRows = [];
+const queries = [];
+
+async function sql(strings, ...values) {
+  const statement = strings.join("?");
+  queries.push({ statement, values });
+  if (statement.includes("FROM restaurant_members")) return memberRole ? [{ role: memberRole }] : [];
+  if (statement.includes("SELECT count(*)::int AS total FROM agent_tasks")) return [{ total: recentCount }];
+  if (statement.includes("INSERT INTO agent_tasks")) return insertRows;
+  if (statement.includes("SELECT id, status, agent_id AS")) return existingRows;
+  throw new Error("UNEXPECTED_TEST_QUERY");
+}
+
+mock.module("../api/_lib/auth.js", { namedExports: { requireUser: async () => ({ userId: activeUserId }) } });
+mock.module("../api/_lib/db.js", { namedExports: { db: () => sql } });
+const { default: handler } = await import("../api/agent-enqueue.js");
+
+function response() {
+  return {
+    statusCode: 200,
+    headers: {},
+    status(code) { this.statusCode = code; return this; },
+    setHeader(name, value) { this.headers[name] = value; },
+    send(body) { this.body = JSON.parse(body); return this; }
+  };
+}
+const baseBody = {
+  restaurantId: "11111111-1111-4111-8111-111111111111",
+  agentId: "jote",
+  message: "Analiza el inventario de hoy",
+  idempotencyKey: "request-key-000001"
+};
+
+test("enqueue creates only a queued analysis task and does not execute actions", async () => {
+  activeUserId = "owner-a"; memberRole = "owner"; recentCount = 0;
+  insertRows = [{ id: "queued-task-1", status: "queued" }]; queries.length = 0;
+  const res = response();
+  await handler({ method: "POST", headers: {}, body: baseBody }, res);
+  assert.equal(res.statusCode, 202);
+  assert.equal(res.body.status, "queued");
+  assert.equal(res.body.actionsExecuted, false);
+  const insert = queries.find(q => q.statement.includes("INSERT INTO agent_tasks"));
+  assert.ok(insert);
+  assert.ok(insert.statement.includes("'analysis'"));
+  assert.ok(insert.statement.includes("'queued'"));
+  assert.ok(insert.values.includes("11111111-1111-4111-8111-111111111111"));
+});
+
+test("staff is rejected from LUZ before rate-limit or task insertion", async () => {
+  activeUserId = "staff-a"; memberRole = "staff"; queries.length = 0;
+  const res = response();
+  await handler({ method: "POST", headers: {}, body: { ...baseBody, agentId: "luz", idempotencyKey: "request-key-000002" } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queries.some(q => q.statement.includes("SELECT count(*)::int AS total")), false);
+  assert.equal(queries.some(q => q.statement.includes("INSERT INTO agent_tasks")), false);
+});
+
+test("a user without membership cannot enqueue for another restaurant", async () => {
+  activeUserId = "outsider"; memberRole = null; queries.length = 0;
+  const res = response();
+  await handler({ method: "POST", headers: {}, body: baseBody }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queries.some(q => q.statement.includes("INSERT INTO agent_tasks")), false);
+});
+
+test("reusing an idempotency key with different request content is rejected", async () => {
+  activeUserId = "owner-a"; memberRole = "owner"; recentCount = 0;
+  insertRows = []; existingRows = [{ id: "prior-task", status: "queued", agentId: "jote", requestFingerprint: "different-request" }];
+  queries.length = 0;
+  const res = response();
+  await handler({ method: "POST", headers: {}, body: baseBody }, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error, "La clave de solicitud ya fue utilizada con otra consulta.");
+});
+
+test("invalid idempotency keys are rejected before database access", async () => {
+  queries.length = 0;
+  const res = response();
+  await handler({ method: "POST", headers: {}, body: { ...baseBody, idempotencyKey: "short" } }, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(queries.length, 0);
+});

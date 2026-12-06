@@ -36,3 +36,48 @@
 /* ORVIA 0.3 — biblioteca de conocimiento */
 .knowledge-badge{padding:8px 12px;border-top:1px solid #203149;background:#0b1422;color:#8fb8e9;font-size:9px;letter-spacing:.3px;text-align:center}
 .lucy-message{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Centro de alertas operativas */
+.alert-list{display:grid}.alert-row{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:16px 0;border-top:1px solid var(--line)}.alert-row:first-child{border-top:0}.alert-main{min-width:0}.alert-main>b{display:block;margin:9px 0 5px;font-size:12px}.alert-main p{margin:0 0 7px;color:#9aabc1;font-size:11px;line-height:1.55}.alert-main small,.alert-status{color:#7286a2;font-size:9px}.alert-meta{display:flex;gap:8px;align-items:center}.alert-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;flex:none}.alert-actions .button{font-size:10px;padding:8px 10px}@media(max-width:600px){.alert-row{flex-direction:column}.alert-actions{justify-content:flex-start}}
+
+
+/* Menú y recetas conectados */
+.module-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+.module-form label,.recipe-form>label{display:grid;gap:7px;color:#9aabc1;font-size:10px}
+.module-form input,.recipe-form input,.recipe-form textarea{width:100%;background:#091321;border:1px solid #2a405e;border-radius:7px;padding:10px;color:#eef4ff;font:inherit;font-size:11px;min-width:0}
+.module-form .button{height:37px}
+.menu-admin-list{display:grid}
+.menu-admin-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.menu-admin-main{display:grid;gap:5px;min-width:0}
+.menu-admin-main>b{font-size:12px}
+.menu-admin-main>small{font-size:10px;color:#8496af}
+.menu-admin-main>strong{font-size:12px;color:#cfe3ff}
+.menu-admin-main>.status{width:max-content}
+.recipe-form{display:grid;gap:14px}
+.recipe-ingredients{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.recipe-ingredient{display:flex!important;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid #263b56;border-radius:8px;background:#0a1422}
+.recipe-ingredient>span{display:grid;gap:4px;min-width:0}
+.recipe-ingredient b{font-size:10px;color:#dce9fa}
+.recipe-ingredient small{font-size:9px;color:#8195b0}
+.recipe-ingredient input{max-width:105px}
+@media(max-width:760px){.module-form{grid-template-columns:1fr}.recipe-ingredients{grid-template-columns:1fr}.menu-admin-row{align-items:flex-start;flex-direction:column}.menu-admin-row>.button{align-self:flex-start}}
+
+/* Formularios administrativos del piloto */
+.module-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:13px;padding:16px 0}.module-form label{display:flex;flex-direction:column;gap:7px;color:var(--muted);font-size:12px}.module-form input,.module-form select,.module-form textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);padding:10px;font:inherit}.module-form button{align-self:end;min-height:40px}
+
+/* Compras y recepción de insumos */
+.purchase-form{display:flex;flex-direction:column}.purchase-form>label{max-width:440px}.purchase-lines-head{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text);padding-top:8px}.purchase-line-row{display:grid;grid-template-columns:minmax(170px,2fr) minmax(120px,1fr) minmax(150px,1fr) auto;gap:10px;align-items:end;padding:12px 0;border-bottom:1px solid var(--line)}.purchase-line-row label{display:flex;flex-direction:column;gap:7px;color:var(--muted);font-size:12px}.purchase-line-row input,.purchase-line-row select{width:100%;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);padding:10px;font:inherit}.purchase-list{display:grid;gap:12px}.purchase-card{border:1px solid var(--line);border-radius:12px;padding:15px;background:var(--panel2)}.purchase-card-top,.purchase-card-totals,.purchase-card-lines>div{display:flex;align-items:center;justify-content:space-between;gap:12px}.purchase-card-top small{display:block;color:var(--muted);margin-top:4px}.purchase-card-lines{display:grid;gap:7px;padding:12px 0;color:var(--muted);font-size:12px}.purchase-card-totals{flex-wrap:wrap;border-top:1px solid var(--line);padding:12px 0;color:var(--muted);font-size:12px}.purchase-card-totals b{color:var(--text)}@media(max-width:720px){.purchase-line-row{grid-template-columns:1fr 1fr}.purchase-line-row label:first-child{grid-column:1/-1}.purchase-card-totals{align-items:flex-start;flex-direction:column}}
+
+.lucy-report-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;padding-top:15px;border-top:1px solid var(--line)}
+.lucy-report-actions .button:disabled{opacity:.65;cursor:wait}
+.lucy-report-result{margin-top:14px;padding:16px;border:1px solid #29476a;border-radius:9px;background:#0b1727;color:#c8d8eb;font-size:12px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.lucy-report-result.completed{border-color:#285b51}
+.lucy-report-result.failed{border-color:#744448;color:#ffc3c3}
+
+
+/* Historial de recomendaciones y decisiones */
+.decision-history-panel{margin-top:18px}.decision-history-list{display:grid;gap:0}.decision-history-item{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:14px 0;border-top:1px solid var(--line)}.decision-history-copy{display:grid;gap:6px;min-width:0}.decision-history-copy>b{font-size:12px;color:var(--text)}.decision-history-copy p{margin:0;color:var(--muted);font-size:11px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.decision-history-copy small{color:var(--muted);font-size:9px}.decision-history-form{border-top:1px solid var(--line);margin-top:12px}.decision-history-form textarea{width:100%;min-height:62px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);padding:10px;font:inherit;resize:vertical}.decision-history-form button:disabled{opacity:.6;cursor:wait}@media(max-width:650px){.decision-history-item{flex-direction:column}.decision-history-item>.button{align-self:flex-start}}
+
+
+/* Seguimiento del equipo de agentes */
+.agent-task-panel{margin-top:22px}.agent-task-list{display:grid}.agent-task-row{padding:15px 0;border-top:1px solid var(--line)}.agent-task-main{display:grid;gap:7px}.agent-task-main>b{font-size:12px}.agent-task-main>p,.agent-task-answer{margin:0;color:var(--muted);font-size:11px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.agent-task-main details{border:1px solid var(--line);border-radius:8px;padding:9px 11px}.agent-task-main summary{font-size:10px;color:var(--text);cursor:pointer}.agent-task-main details p{margin-top:9px}.agent-task-main>small{font-size:9px;color:var(--muted)}.agent-task-main>.auth-error{color:#ffc3c3}

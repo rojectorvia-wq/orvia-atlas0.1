@@ -38,7 +38,25 @@ function createAtomicMemoryRepository({ limitMicrousd }) {
           input.idempotencyKey
         ].join(":");
         const existing = reservations.get(key);
-        if (existing) return { allowed: true, duplicate: true, reservation: existing };
+        if (existing) {
+          const sameRequest =
+            existing.provider === input.provider &&
+            existing.modelId === input.modelId &&
+            existing.rateCardVersion === input.rateCardVersion &&
+            existing.amountMicrousd === input.amountMicrousd;
+          return sameRequest
+            ? {
+                allowed: false,
+                duplicate: true,
+                reason: "IDEMPOTENT_RESERVATION_EXISTS",
+                reservation: existing
+              }
+            : {
+                allowed: false,
+                conflict: true,
+                reason: "IDEMPOTENCY_KEY_REUSED"
+              };
+        }
 
         const decision = input.policy({
           ...budget,
@@ -49,6 +67,9 @@ function createAtomicMemoryRepository({ limitMicrousd }) {
         const reservation = {
           id: `reservation-${++sequence}`,
           amountMicrousd: input.amountMicrousd,
+          provider: input.provider,
+          modelId: input.modelId,
+          rateCardVersion: input.rateCardVersion,
           status: "reserved"
         };
         budget.reservedMicrousd = decision.nextReservedMicrousd;
@@ -99,10 +120,27 @@ test("retries with the same idempotency key return the original reservation", as
     service.reserve(reservationInput("same-request", 60))
   ]);
 
-  assert.equal(first.allowed, true);
-  assert.equal(retry.allowed, true);
+  assert.equal([first, retry].filter((result) => result.allowed).length, 1);
+  assert.equal([first, retry].filter((result) => result.duplicate).length, 1);
   assert.equal(repository.reservations.size, 1);
   assert.equal(repository.budget.reservedMicrousd, 60);
-  assert.equal(first.reservation.id, retry.reservation.id);
-  assert.equal([first.duplicate, retry.duplicate].filter(Boolean).length, 1);
+  const blocked = [first, retry].find((result) => result.duplicate);
+  const allowed = [first, retry].find((result) => result.allowed);
+  assert.equal(blocked.reason, "IDEMPOTENT_RESERVATION_EXISTS");
+  assert.equal(blocked.reservation.id, allowed.reservation.id);
+});
+
+test("reusing an idempotency key with a different amount is rejected", async () => {
+  const repository = createAtomicMemoryRepository({ limitMicrousd: 100 });
+  const service = createModelReservationService({ repository });
+
+  const first = await service.reserve(reservationInput("same-key", 40));
+  const conflict = await service.reserve(reservationInput("same-key", 50));
+
+  assert.equal(first.allowed, true);
+  assert.equal(conflict.allowed, false);
+  assert.equal(conflict.conflict, true);
+  assert.equal(conflict.reason, "IDEMPOTENCY_KEY_REUSED");
+  assert.equal(repository.budget.reservedMicrousd, 40);
+  assert.equal(repository.reservations.size, 1);
 });
