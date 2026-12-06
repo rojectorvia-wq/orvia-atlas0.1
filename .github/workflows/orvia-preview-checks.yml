@@ -66,6 +66,8 @@ jobs:
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-08-suppliers.sql
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-09-purchases-and-supplier-payments.sql
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-10-purchase-due-dates.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-06-operational-alerts.sql
+          psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f db/migrations/2026-12-11-supplier-due-alerts.sql
       - name: Verify tenant isolation constraints with two test restaurants
         env:
           PGPASSWORD: orvia_test_only
