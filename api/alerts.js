@@ -61,7 +61,7 @@ export default async function handler(req, res) {
         entity_id AS "entityId", severity, status, title, message, detected_at AS "detectedAt",
         acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"
         FROM operational_alerts WHERE restaurant_id = ${restaurantId}
-          AND (${canViewCashAlerts} OR entity_type <> 'cash_closing')
+          AND (${canViewCashAlerts} OR entity_type NOT IN ('cash_closing','supplier_purchase'))
         ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
           detected_at DESC LIMIT 200`;
       return json(res, 200, { alerts });
@@ -76,7 +76,23 @@ export default async function handler(req, res) {
         ? await sql`UPDATE operational_alerts SET status = 'acknowledged', acknowledged_at = COALESCE(acknowledged_at, now()), updated_at = now() WHERE id = ${alertId} AND restaurant_id = ${restaurantId} AND status = 'open' RETURNING id, status, acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"`
         : await sql`UPDATE operational_alerts SET status = 'resolved', resolved_at = now(), updated_at = now() WHERE id = ${alertId} AND restaurant_id = ${restaurantId} AND status IN ('open','acknowledged') RETURNING id, status, acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"`;
       if (!updated.length) return json(res, 409, { error: "La alerta no existe, ya fue actualizada o no pertenece a este restaurante." });
-      await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail) VALUES (${restaurantId}, ${user.userId}, ${action === "acknowledge" ? "alerts.acknowledged" : "alerts.resolved"}, ${JSON.stringify({ alertId })}::jsonb)`;
+      for (const purchase of supplierPurchases) {
+      const overdue = Number(purchase.daysUntilDue) < 0;
+      const amount = new Intl.NumberFormat("es-CO").format(Number(purchase.balanceCop));
+      const invoice = purchase.invoiceNumber ? ` factura ${purchase.invoiceNumber}` : "";
+      const result = await upsertAlert(sql, restaurantId, {
+        ruleKey: "SUPPLIER_DUE", entityType: "supplier_purchase", entityId: purchase.id,
+        severity: overdue ? "critical" : "warning",
+        title: overdue ? "Factura de proveedor vencida" : "Factura próxima a vencer",
+        message: overdue
+          ? `${purchase.supplierName}${invoice}: saldo pendiente de ${amount} COP; venció el ${purchase.dueDate}.`
+          : `${purchase.supplierName}${invoice}: saldo pendiente de ${amount} COP; vence el ${purchase.dueDate}.`,
+        dedupeKey: `supplier-due:${purchase.id}`
+      });
+      if (result[0]) refreshed.push(result[0].id);
+    }
+
+    await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail) VALUES (${restaurantId}, ${user.userId}, ${action === "acknowledge" ? "alerts.acknowledged" : "alerts.resolved"}, ${JSON.stringify({ alertId })}::jsonb)`;
       return json(res, 200, { updated: true, alert: updated[0] });
     }
 
@@ -84,16 +100,24 @@ export default async function handler(req, res) {
       return json(res, 403, { error: "Solo el propietario o un encargado puede evaluar alertas." });
     }
 
-    const [inventory, closings] = await Promise.all([
+    const [inventory, closings, supplierPurchases] = await Promise.all([
       sql`SELECT id, name, quantity, minimum_quantity AS "minimumQuantity"
         FROM inventory_items WHERE restaurant_id = ${restaurantId} AND is_active = TRUE
           AND quantity <= minimum_quantity ORDER BY quantity ASC LIMIT 300`,
       sql`SELECT id, closing_date AS "closingDate", cash_difference_cop AS "cashDifferenceCop"
         FROM cash_closings WHERE restaurant_id = ${restaurantId}
-          AND cash_difference_cop <> 0 ORDER BY closing_date DESC LIMIT 30`
+          AND cash_difference_cop <> 0 ORDER BY closing_date DESC LIMIT 30`,
+      sql`SELECT p.id,p.invoice_number AS "invoiceNumber",p.due_date AS "dueDate",
+          p.supplier_name_snapshot AS "supplierName",(p.total_cop-p.amount_paid_cop) AS "balanceCop",
+          ((p.due_date-(now() AT TIME ZONE 'America/Bogota')::date))::integer AS "daysUntilDue"
+        FROM purchases p WHERE p.restaurant_id = ${restaurantId}
+          AND p.amount_paid_cop < p.total_cop
+          AND p.due_date IS NOT NULL
+          AND p.due_date <= (now() AT TIME ZONE 'America/Bogota')::date + 7
+        ORDER BY p.due_date ASC LIMIT 200`
     ]);
 
-    const [resolvedInventory, resolvedCash] = await Promise.all([
+    const [resolvedInventory, resolvedCash, resolvedSupplierPayables] = await Promise.all([
       sql`UPDATE operational_alerts AS alert
         SET status = 'resolved', resolved_at = now(), updated_at = now()
         WHERE alert.restaurant_id = ${restaurantId}
@@ -117,6 +141,20 @@ export default async function handler(req, res) {
             WHERE closing.id = alert.entity_id
               AND closing.restaurant_id = alert.restaurant_id
               AND closing.cash_difference_cop <> 0
+          )
+        RETURNING id`,
+      sql`UPDATE operational_alerts AS alert
+        SET status = 'resolved', resolved_at = now(), updated_at = now()
+        WHERE alert.restaurant_id = ${restaurantId}
+          AND alert.entity_type = 'supplier_purchase'
+          AND alert.status IN ('open','acknowledged')
+          AND NOT EXISTS (
+            SELECT 1 FROM purchases AS purchase
+            WHERE purchase.id = alert.entity_id
+              AND purchase.restaurant_id = alert.restaurant_id
+              AND purchase.amount_paid_cop < purchase.total_cop
+              AND purchase.due_date IS NOT NULL
+              AND purchase.due_date <= (now() AT TIME ZONE 'America/Bogota')::date + 7
           )
         RETURNING id`
     ]);
@@ -152,8 +190,10 @@ export default async function handler(req, res) {
         ${JSON.stringify({
           evaluatedInventoryItems: inventory.length,
           cashClosingsWithVariance: closings.length,
+          supplierInvoicesDueWithinSevenDays: supplierPurchases.length,
           automaticallyResolvedInventoryAlerts: resolvedInventory.length,
-          automaticallyResolvedCashAlerts: resolvedCash.length
+          automaticallyResolvedCashAlerts: resolvedCash.length,
+          automaticallyResolvedSupplierAlerts: resolvedSupplierPayables.length
         })}::jsonb)`;
 
     const alerts = await sql`SELECT id, rule_key AS "ruleKey", entity_type AS "entityType",
@@ -164,7 +204,7 @@ export default async function handler(req, res) {
         detected_at DESC LIMIT 200`;
     return json(res, 200, {
       evaluated: true, alerts, refreshedCount: refreshed.length,
-      automaticallyResolvedCount: resolvedInventory.length + resolvedCash.length
+      automaticallyResolvedCount: resolvedInventory.length + resolvedCash.length + resolvedSupplierPayables.length
     });
   } catch (error) {
     const missingDb = error?.message === "DATABASE_URL_NOT_CONFIGURED";
