@@ -36,7 +36,7 @@ const query = {
 test("restaurant member can read status and completed answer of own task", async () => {
   activeUserId = "staff-a"; memberRole = "staff"; queries.length = 0;
   taskRows = [{ id: query.taskId, agentId: "nani", taskType: "analysis", status: "completed",
-    result: { answer: "Informe disponible" }, errorCode: null, createdAt: "now", updatedAt: "now" }];
+    result: { answer: "Informe disponible" }, errorCode: null, createdAt: "now", updatedAt: "now", currentRole: "staff" }];
   const res = response();
   await handler({ method: "GET", query }, res);
   assert.equal(res.statusCode, 200);
@@ -44,13 +44,15 @@ test("restaurant member can read status and completed answer of own task", async
   assert.equal(res.body.actionsExecuted, false);
   const select = queries.find(q => q.statement.includes("FROM agent_tasks"));
   assert.ok(select.statement.includes("requested_by"));
+  assert.ok(select.statement.includes("JOIN restaurant_members AS current_member"));
+  assert.ok(select.statement.includes('current_member.role AS "currentRole"'));
 });
 
 test("staff cannot retrieve financial or inventory results after role downgrade", async () => {
   activeUserId = "staff-a"; memberRole = "staff";
   for (const agentId of ["luz", "jote"]) {
     taskRows = [{ id: query.taskId, agentId, taskType: "analysis", status: "completed",
-      result: { answer: "Contenido restringido" }, errorCode: null }];
+      result: { answer: "Contenido restringido" }, errorCode: null, currentRole: "staff" }];
     const res = response();
     await handler({ method: "GET", query }, res);
     assert.equal(res.statusCode, 403);
@@ -79,4 +81,17 @@ test("invalid identifiers are rejected before database access", async () => {
   await handler({ method: "GET", query: { restaurantId: "bad", taskId: query.taskId } }, res);
   assert.equal(res.statusCode, 400);
   assert.equal(queries.length, 0);
+});
+
+
+test("task result query rechecks the current membership role in the same SQL statement", async () => {
+  activeUserId = "staff-a"; memberRole = "owner"; queries.length = 0;
+  taskRows = [{ id: query.taskId, agentId: "luz", taskType: "analysis", status: "completed",
+    result: { answer: "Finanzas" }, errorCode: null, currentRole: "staff" }];
+  const res = response();
+  await handler({ method: "GET", query }, res);
+  assert.equal(res.statusCode, 403);
+  const taskQuery = queries.find(q => q.statement.includes("FROM agent_tasks"));
+  assert.ok(taskQuery.statement.includes("JOIN restaurant_members AS current_member"));
+  assert.ok(taskQuery.statement.includes("current_member.clerk_user_id"));
 });
