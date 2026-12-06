@@ -47,8 +47,16 @@ BEGIN
   SELECT quantity INTO current_qty FROM inventory_items WHERE restaurant_id=r AND id=stock_id;
   IF current_qty <> 8 THEN RAISE EXCEPTION 'FAIL: expected stock 8 after sale, got %', current_qty; END IF;
 
-  result := orvia_capture_order_payment(r,v_order_id,'payment-flow-0002','transferencia',10000,'','test-owner');
+  result := orvia_capture_order_payment(r,v_order_id,'payment-flow-0002','transferencia',10000,'ref-2','test-owner');
   IF result->>'replayed' <> 'true' THEN RAISE EXCEPTION 'FAIL: retry was not idempotent'; END IF;
+
+  failed := FALSE;
+  BEGIN
+    PERFORM orvia_capture_order_payment(r,v_order_id,'payment-flow-0002','transferencia',10000,'different-ref','test-owner');
+  EXCEPTION WHEN raise_exception THEN
+    failed := SQLERRM = 'ORVIA_IDEMPOTENCY_CONFLICT';
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'FAIL: idempotency key accepted a different payment reference'; END IF;
   SELECT count(*) INTO count_payments FROM order_payments WHERE restaurant_id=r AND order_id=v_order_id;
   SELECT count(*) INTO count_finance FROM financial_transactions WHERE restaurant_id=r AND related_order_id=v_order_id;
   SELECT count(*) INTO count_movements FROM inventory_movements WHERE restaurant_id=r AND source_order_id=v_order_id;
