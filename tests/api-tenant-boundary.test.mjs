@@ -67,6 +67,8 @@ const { default: alertsHandler } = await import("../api/alerts.js");
 const { default: cashCloseHandler } = await import("../api/cash-close.js");
 const { default: orderPaymentHandler } = await import("../api/order-payment.js");
 const { default: recipesHandler } = await import("../api/recipes.js");
+const { default: purchasesHandler } = await import("../api/purchases.js");
+const { default: purchasePaymentsHandler } = await import("../api/purchase-payments.js");
 
 function response() {
   return {
@@ -364,4 +366,43 @@ test("financial entries are rejected when the day has already been closed", asyn
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.error.includes("caja"), true);
   cashDateClosed = false;
+});
+
+
+test("staff cannot read supplier purchases or balances", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await purchasesHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("FROM purchases")), false);
+});
+
+test("staff cannot create supplier purchases", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await purchasesHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    supplierId: "33333333-3333-4333-8333-333333333333",
+    idempotencyKey: "purchase-test-0001",
+    lines: [{ inventoryItemId: "44444444-4444-4444-8444-444444444444", quantity: 1, unitCostCop: 1000 }]
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("orvia_receive_purchase")), false);
+});
+
+test("staff cannot register supplier payments", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await purchasePaymentsHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    purchaseId: "33333333-3333-4333-8333-333333333333",
+    idempotencyKey: "supplier-pay-0001",
+    paymentMethod: "efectivo",
+    amountCop: 1000
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("orvia_pay_purchase")), false);
 });

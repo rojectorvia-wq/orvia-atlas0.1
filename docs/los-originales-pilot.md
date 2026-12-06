@@ -93,3 +93,10 @@ Antes de habilitar el piloto:
 ## Proveedores
 
 La migración `2026-12-08-suppliers.sql` crea un directorio de proveedores aislado por restaurante. La API permite consultar a cualquier miembro y crear, editar datos de contacto o activar/desactivar solo al propietario o encargado. Cada cambio se audita. El módulo de interfaz se llama `Proveedores`; en esta etapa no crea órdenes de compra, registra facturas ni programa pagos.
+
+
+## Compras y pagos a proveedores
+
+La migración \`2026-12-09-purchases-and-supplier-payments.sql\` añade compras, líneas recibidas y abonos. La recepción aumenta existencias y registra movimientos de inventario dentro de una función PostgreSQL atómica. Los abonos se registran como egresos financieros vinculados a su pago; una compra pendiente no reduce la caja hasta que se pague. Se admiten abonos parciales y claves de idempotencia para evitar duplicados. Las operaciones de pago se bloquean si la caja local del día ya fue cerrada.
+
+El módulo \`Compras\` permite registrar proveedores, recibir varios insumos en una compra, indicar un abono inicial, consultar saldos y registrar abonos posteriores. Solo propietarios y encargados pueden ver o modificar compras. La función bloquea el restaurante y los insumos en orden determinista para proteger operaciones simultáneas. La migración no se ha aplicado a Neon ni a producción.

@@ -113,7 +113,7 @@
     if (name === "menu") renderMenuManagement();
     if (name === "pos") renderPointOfSale();
     if (name === "cash") renderCashManagement();
-    if (name === "purchases") renderSuppliers();
+    if (name === "purchases") renderPurchases();
   }
   function openOrderDialog() { $("#order-dialog").showModal(); }
   function closeOrderDialog() { $("#order-dialog").close(); }
@@ -443,32 +443,55 @@
     if(!response.ok) throw new Error(data.error || "No se pudo completar la operación.");
     return data;
   }
-  async function renderSuppliers(){
+  async function renderPurchases(){
     const root=$("#module-purchases");
-    if(DEMO_MODE){root.innerHTML='<div class="notice"><span>ⓘ</span><p>Directorio de proveedores de demostración: no guarda datos reales.</p></div><section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para gestionar sus proveedores.</div></section>';return;}
-    if(!activeRestaurantId||!clerkInstance){root.innerHTML='<section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para gestionar proveedores.</div></section>';return;}
-    root.innerHTML='<section class="panel"><div class="empty">Consultando proveedores…</div></section>';
+    if(DEMO_MODE){root.innerHTML='<div class="notice"><span>ⓘ</span><p>Compras de demostración: estos datos son ficticios y no modifican Los Originales.</p></div><section class="panel"><div class="empty">Conecta un restaurante autenticado para registrar compras reales.</div></section>';return;}
+    if(!activeRestaurantId||!clerkInstance){root.innerHTML='<section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para gestionar compras.</div></section>';return;}
+    if(!["owner","manager"].includes(activeRestaurantRole)){root.innerHTML='<section class="panel"><div class="empty">Las compras y los saldos de proveedores son visibles solo para el propietario o encargado.</div></section>';return;}
+    root.innerHTML='<section class="panel"><div class="empty">Consultando proveedores, inventario y compras…</div></section>';
     try{
-      const data=await restaurantApi("/api/suppliers?restaurantId="+encodeURIComponent(activeRestaurantId));
-      const suppliers=Array.isArray(data.suppliers)?data.suppliers:[];
-      const canManage=["owner","manager"].includes(activeRestaurantRole);
-      root.innerHTML='<div class="notice"><span>ⓘ</span><p><b>Directorio de proveedores.</b> Guarda contactos por restaurante. Esta versión no genera pedidos de compra ni pagos automáticos.</p></div>'+
-        '<div class="stats-grid">'+moduleCard("PROVEEDORES",suppliers.length,"Registrados")+moduleCard("ACTIVOS",suppliers.filter(s=>s.isActive).length,"Disponibles para compras")+moduleCard("INACTIVOS",suppliers.filter(s=>!s.isActive).length,"Conservados en el historial")+'</div>'+
-        (canManage?'<section class="panel"><div class="panel-heading"><div><h3>Registrar proveedor</h3><p>Los datos de contacto son opcionales.</p></div></div><form id="supplier-create-form" class="module-form"><label>Nombre comercial<input name="name" required minlength="2" maxlength="120" placeholder="Distribuidora Central"></label><label>Persona de contacto<input name="contactName" maxlength="100"></label><label>Teléfono<input name="phone" maxlength="30"></label><label>Correo electrónico<input name="email" type="email" maxlength="254"></label><label>Notas<textarea name="notes" maxlength="500" rows="2"></textarea></label><button class="button primary" type="submit">Guardar proveedor</button></form></section>':'')+
-        '<section class="panel"><div class="panel-heading"><div><h3>Proveedores registrados</h3><p>Información aislada por restaurante.</p></div><button class="button subtle" id="supplier-refresh">Actualizar</button></div>'+
-        (suppliers.length?'<div class="menu-admin-list">'+suppliers.map(s=>'<article class="menu-admin-row"><div class="menu-admin-main"><b>'+escapeHtml(s.name)+'</b><small>'+escapeHtml(s.contactName||"Sin contacto asignado")+' · '+escapeHtml(s.phone||"Sin teléfono")+'</small><small>'+escapeHtml(s.email||"Sin correo")+'</small>'+(s.notes?'<small>'+escapeHtml(s.notes)+'</small>':'')+'</div><span class="status '+(s.isActive?'done':'')+'">'+(s.isActive?'Activo':'Inactivo')+'</span>'+(canManage?'<button class="button subtle" type="button" data-supplier-toggle="'+escapeHtml(s.id)+'" data-active="'+String(s.isActive)+'">'+(s.isActive?'Desactivar':'Activar')+'</button>':'')+'</article>').join("")+'</div>':'<div class="empty">Aún no hay proveedores. Registra el primero para comenzar.</div>')+'</section>';
-      $("#supplier-refresh").addEventListener("click",renderSuppliers);
-      $("#supplier-create-form")?.addEventListener("submit",async event=>{
+      const data=await restaurantApi("/api/purchases?restaurantId="+encodeURIComponent(activeRestaurantId));
+      const suppliers=data.suppliers||[],inventory=data.inventory||[],purchases=data.purchases||[];
+      const fmt=(n)=>money(Number(n||0));
+      root.innerHTML='<div class="notice"><span>ⓘ</span><p><b>Compras y abastecimiento.</b> Al registrar una compra, los insumos recibidos aumentan el inventario. Solo los abonos registrados aparecen como egresos en caja y finanzas.</p></div>'+
+        '<div class="stats-grid">'+moduleCard("COMPRAS REGISTRADAS",purchases.length,"Historial de abastecimiento")+moduleCard("SALDO PENDIENTE",fmt(purchases.reduce((s,p)=>s+Number(p.balanceCop||0),0)),"Deudas con proveedores")+moduleCard("PROVEEDORES",suppliers.length,"Activos")+'</div>'+
+        '<section class="panel"><div class="panel-heading"><div><h3>Registrar proveedor</h3><p>Agrega un proveedor al directorio de este restaurante.</p></div></div><form id="purchase-supplier-form" class="module-form"><label>Nombre comercial<input name="name" required minlength="2" maxlength="120" placeholder="Distribuidora Central"></label><label>Persona de contacto<input name="contactName" maxlength="100"></label><label>Teléfono<input name="phone" maxlength="30"></label><label>Correo<input name="email" type="email" maxlength="254"></label><button class="button primary" type="submit">Guardar proveedor</button></form></section>'+
+        '<section class="panel"><div class="panel-heading"><div><h3>Registrar compra recibida</h3><p>Selecciona proveedor, insumos y cantidades que llegaron.</p></div></div>'+
+        (suppliers.length&&inventory.length?'<form id="purchase-create-form" class="module-form purchase-form"><label>Proveedor<select name="supplierId" required>'+suppliers.map(s=>'<option value="'+escapeHtml(s.id)+'">'+escapeHtml(s.name)+'</option>').join("")+'</select></label><div class="purchase-lines-head"><b>Insumos recibidos</b><button class="button subtle" type="button" id="purchase-add-line">Agregar insumo</button></div><div id="purchase-lines">'+purchaseLineMarkup(inventory,0)+'</div><label>Abono inicial (COP)<input name="amountPaidCop" type="number" min="0" step="1" value="0" required></label><label>Medio de pago<select name="paymentMethod"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro</option></select></label><label>Notas<textarea name="notes" maxlength="500" rows="2"></textarea></label><button class="button primary" type="submit">Registrar compra y recibir insumos</button></form>':'<div class="empty">Necesitas al menos un proveedor activo y un insumo activo. Regístralos en sus módulos primero.</div>')+'</section>'+
+        '<section class="panel"><div class="panel-heading"><div><h3>Historial de compras</h3><p>Abonos, saldos y existencias recibidas.</p></div><button class="button subtle" id="purchase-refresh">Actualizar</button></div>'+
+        (purchases.length?'<div class="purchase-list">'+purchases.map(p=>'<article class="purchase-card"><div class="purchase-card-top"><div><b>'+escapeHtml(p.supplierName)+'</b><small>'+new Date(p.receivedAt).toLocaleString("es-CO")+'</small></div><span class="status '+(p.paymentStatus==="paid"?"done":p.paymentStatus==="partial"?"prep":"")+'">'+({paid:"Pagada",partial:"Pago parcial",pending:"Pendiente"}[p.paymentStatus]||"Pendiente")+'</span></div><div class="purchase-card-lines">'+(p.lines||[]).map(l=>'<div><span>'+escapeHtml(l.itemName)+' · '+Number(l.quantity).toLocaleString("es-CO")+' '+escapeHtml(l.unit)+'</span><b>'+fmt(l.lineTotalCop)+'</b></div>').join("")+'</div><div class="purchase-card-totals"><span>Total: <b>'+fmt(p.totalCop)+'</b></span><span>Pagado: <b>'+fmt(p.amountPaidCop)+'</b></span><span>Pendiente: <b>'+fmt(p.balanceCop)+'</b></span></div>'+(Number(p.balanceCop)>0?'<button class="button subtle" type="button" data-purchase-pay="'+escapeHtml(p.id)+'" data-balance="'+Number(p.balanceCop)+'">Registrar abono</button>':'')+'</article>').join("")+'</div>':'<div class="empty">Todavía no hay compras registradas.</div>')+'</section>';
+      $("#purchase-refresh").addEventListener("click",renderPurchases);
+      $("#purchase-supplier-form").addEventListener("submit",async event=>{
         event.preventDefault();const f=new FormData(event.currentTarget);
-        const payload={restaurantId:activeRestaurantId,name:String(f.get("name")).trim(),contactName:String(f.get("contactName")||"").trim(),phone:String(f.get("phone")||"").trim(),email:String(f.get("email")||"").trim(),notes:String(f.get("notes")||"").trim()};
-        try{await restaurantApi("/api/suppliers",{method:"POST",body:JSON.stringify(payload)});notify("Proveedor guardado.");await renderSuppliers();}
+        try{await restaurantApi("/api/suppliers",{method:"POST",body:JSON.stringify({restaurantId:activeRestaurantId,name:String(f.get("name")).trim(),contactName:String(f.get("contactName")||""),phone:String(f.get("phone")||""),email:String(f.get("email")||""),notes:""})});notify("Proveedor guardado.");await renderPurchases();}
         catch(error){notify(error.message||"No se pudo guardar el proveedor.");}
       });
-      root.querySelectorAll("[data-supplier-toggle]").forEach(button=>button.addEventListener("click",async()=>{
-        try{await restaurantApi("/api/suppliers",{method:"PATCH",body:JSON.stringify({restaurantId:activeRestaurantId,supplierId:button.dataset.supplierToggle,isActive:button.dataset.active!=="true"})});notify("Estado del proveedor actualizado.");await renderSuppliers();}
-        catch(error){notify(error.message||"No se pudo actualizar el proveedor.");}
+      let lineCount=1;
+      $("#purchase-add-line")?.addEventListener("click",()=>{$("#purchase-lines").insertAdjacentHTML("beforeend",purchaseLineMarkup(inventory,lineCount++));});
+      $("#purchase-lines")?.addEventListener("click",event=>{const btn=event.target.closest("[data-remove-purchase-line]");if(btn){const rows=$("#purchase-lines").querySelectorAll(".purchase-line-row");if(rows.length>1)btn.closest(".purchase-line-row").remove();}});
+      $("#purchase-lines")?.addEventListener("change",event=>{const select=event.target.closest("[data-purchase-item]");if(!select)return;const item=inventory.find(i=>i.id===select.value);const cost=select.closest(".purchase-line-row").querySelector("[name=unitCostCop]");if(item&&cost)cost.value=Number(item.unitCostCop||0);});
+      $("#purchase-create-form")?.addEventListener("submit",async event=>{
+        event.preventDefault();const form=event.currentTarget,f=new FormData(form);
+        const lines=[...form.querySelectorAll(".purchase-line-row")].map(row=>({inventoryItemId:row.querySelector("[name=inventoryItemId]").value,quantity:Number(row.querySelector("[name=quantity]").value),unitCostCop:Number(row.querySelector("[name=unitCostCop]").value)}));
+        if(lines.some(l=>!l.inventoryItemId||!Number.isFinite(l.quantity)||l.quantity<=0||!Number.isSafeInteger(l.unitCostCop)||l.unitCostCop<0)){notify("Revisa cada insumo, cantidad y costo.");return;}
+        const payload={restaurantId:activeRestaurantId,supplierId:String(f.get("supplierId")),idempotencyKey:"purchase-"+Date.now()+"-"+Math.random().toString(36).slice(2,10),lines,amountPaidCop:Number(f.get("amountPaidCop")),paymentMethod:String(f.get("paymentMethod")),notes:String(f.get("notes")||"")};
+        try{const result=await restaurantApi("/api/purchases",{method:"POST",body:JSON.stringify(payload)});notify("Compra recibida. Saldo pendiente: "+fmt(result.purchase.balanceCop));await renderPurchases();}
+        catch(error){notify(error.message||"No se pudo registrar la compra.");}
+      });
+      root.querySelectorAll("[data-purchase-pay]").forEach(button=>button.addEventListener("click",async()=>{
+        const amountText=prompt("Saldo pendiente: "+fmt(button.dataset.balance)+"\n¿Cuánto deseas abonar en pesos colombianos?");
+        if(amountText===null)return;const amount=Number(amountText);
+        if(!Number.isSafeInteger(amount)||amount<=0||amount>Number(button.dataset.balance)){notify("El abono debe ser un valor válido y no superar el saldo.");return;}
+        const method=prompt("Medio de pago: efectivo, transferencia, tarjeta u otro","efectivo");
+        if(method===null)return;const paymentMethod=method.trim().toLowerCase();
+        if(!["efectivo","transferencia","tarjeta","otro"].includes(paymentMethod)){notify("Medio de pago no válido.");return;}
+        try{await restaurantApi("/api/purchase-payments",{method:"POST",body:JSON.stringify({restaurantId:activeRestaurantId,purchaseId:button.dataset.purchasePay,idempotencyKey:"supplier-pay-"+Date.now()+"-"+Math.random().toString(36).slice(2,10),paymentMethod,amountCop:amount})});notify("Abono registrado.");await renderPurchases();}
+        catch(error){notify(error.message||"No se pudo registrar el abono.");}
       }));
-    }catch(error){root.innerHTML='<section class="panel"><div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudieron consultar los proveedores.")+'</div><button class="button subtle" id="supplier-retry">Reintentar</button></section>';$("#supplier-retry").addEventListener("click",renderSuppliers);}
+    }catch(error){root.innerHTML='<section class="panel"><div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudieron consultar las compras.")+'</div><button class="button subtle" id="purchase-retry">Reintentar</button></section>';$("#purchase-retry").addEventListener("click",renderPurchases);}
+  }
+  function purchaseLineMarkup(inventory,index){
+    return '<div class="purchase-line-row"><label>Insumo<select name="inventoryItemId" data-purchase-item required>'+inventory.map(i=>'<option value="'+escapeHtml(i.id)+'">'+escapeHtml(i.name)+' ('+escapeHtml(i.unit)+')</option>').join("")+'</select></label><label>Cantidad recibida<input name="quantity" type="number" min="0.001" max="1000000000" step="0.001" required value="1"></label><label>Costo por unidad (COP)<input name="unitCostCop" type="number" min="0" max="1000000000" step="1" required value="'+Number(inventory[0]?.unitCostCop||0)+'"></label><button class="button subtle" type="button" data-remove-purchase-line aria-label="Quitar insumo">Quitar</button></div>';
   }
   async function renderCashManagement(){
     const root=$("#module-cash");
