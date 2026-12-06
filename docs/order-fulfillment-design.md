@@ -12,6 +12,7 @@ Se añadió una migración aditiva de estructura. **No se ha aplicado a Neon ni 
 
 - La creación estructurada de pedidos acepta IDs de menú y cantidades; el servidor calcula los precios y el total desde el menú vigente, guarda las líneas y audita el evento en una transacción.
 - Los pedidos estructurados usan clave de idempotencia; un reintento equivalente devuelve el pedido existente y una clave reutilizada con contenido distinto se rechaza.
+- `api/recipes.js` permite al propietario o encargado definir ingredientes y cantidades por producto, validando que menú e insumos pertenezcan al mismo restaurante; cada reemplazo de receta y su auditoría se guardan en una sola sentencia.
 - `api/order-payment.js` llama a una función PostgreSQL que captura el pago, valida saldo, registra el ingreso enlazado, actualiza el estado y, al completar el pago, descuenta recetas e inventario de forma atómica.
 - Los pagos parciales no consumen inventario. Un fallo por falta de stock revierte el pago y el ingreso de ese intento.
 - Solo owner/manager puede confirmar pagos. El cierre de caja bloquea la misma fila del restaurante para serializarse con el cobro.
