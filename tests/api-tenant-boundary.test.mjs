@@ -36,6 +36,7 @@ async function sql(strings, ...values) {
     return [{ id: values[0], customer: values[2], items: values[3], amount: values[4], status: values[5], created_at: "2026-12-07T12:00:00Z" }];
   }
   if (statement.includes("INSERT INTO recipes")) return [{ id: "recipe-a", ingredientCount: 1 }];
+  if (statement.includes("RETURNING id, event_type AS")) return [{ id: "history-entry-a", eventType: values[2], detail: JSON.parse(values[3]), createdAt: "2026-12-12T12:00:00Z" }];
   if (statement.includes("INSERT INTO order_lines") || statement.includes("INSERT INTO activity_log")) return [];
   if (statement.includes("orvia_capture_order_payment")) {
     return [{ result: { paymentId: "payment-a", orderId: "order-a", paymentStatus: "paid", paidAmountCop: 15000, amountCop: 15000, replayed: false, stockConsumed: true } }];
@@ -71,6 +72,7 @@ const { default: orderPaymentHandler } = await import("../api/order-payment.js")
 const { default: recipesHandler } = await import("../api/recipes.js");
 const { default: purchasesHandler } = await import("../api/purchases.js");
 const { default: purchasePaymentsHandler } = await import("../api/purchase-payments.js");
+const { default: decisionHistoryHandler } = await import("../api/decision-history.js");
 
 function response() {
   return {
@@ -179,6 +181,50 @@ test("staff alert reads are tenant-scoped and exclude cash-closing alerts", asyn
   assert.ok(alertQuery.values.includes("11111111-1111-4111-8111-111111111111"));
 });
 
+
+test("staff cannot read the decision history", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await decisionHistoryHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(entry => entry.statement.includes("FROM activity_log")), false);
+});
+
+test("owner decision entries are tenant-scoped and never execute an action", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await decisionHistoryHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    title: "Revisar el mínimo de inventario",
+    agentId: "jote",
+    decision: "accepted",
+    note: "Aprobada para revisión manual."
+  } }, res);
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.executionStarted, false);
+  const insert = queryLog.find(entry => entry.statement.includes("INSERT INTO activity_log"));
+  assert.ok(insert);
+  assert.ok(insert.statement.includes("restaurant_id"));
+  assert.ok(insert.values.includes("11111111-1111-4111-8111-111111111111"));
+  assert.equal(insert.values.includes("decision.accepted"), true);
+});
+
+test("recording a result requires a note", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await decisionHistoryHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    title: "Revisar el mínimo de inventario",
+    agentId: "jote",
+    decision: "result_recorded",
+    note: ""
+  } }, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(queryLog.some(entry => entry.statement.includes("INSERT INTO activity_log")), false);
+});
 
 test("staff alert reads exclude supplier debt alerts", async () => {
   activeUserId = "staff-a";
