@@ -20,6 +20,8 @@ DECLARE
   failed BOOLEAN := FALSE;
 BEGIN
   INSERT INTO restaurants(name) VALUES ('ORVIA PAYMENT FLOW TEST') RETURNING id INTO r;
+  INSERT INTO restaurant_members(restaurant_id,clerk_user_id,role)
+    VALUES (r,'test-owner','owner'), (r,'test-staff','staff');
   INSERT INTO menu_items(restaurant_id,name,price_cop)
     VALUES (r,'Hamburguesa flujo',7500) RETURNING id INTO menu_id;
   INSERT INTO inventory_items(restaurant_id,name,unit,quantity)
@@ -32,6 +34,16 @@ BEGIN
     VALUES (r,menu_id) RETURNING id INTO recipe_id;
   INSERT INTO recipe_ingredients(restaurant_id,recipe_id,inventory_item_id,quantity_per_unit)
     VALUES (r,recipe_id,stock_id,1);
+
+  failed := FALSE;
+  BEGIN
+    PERFORM orvia_capture_order_payment(r,v_order_id,'payment-staff-0001','efectivo',5000,'','test-staff');
+  EXCEPTION WHEN raise_exception THEN
+    failed := SQLERRM = 'ORVIA_PAYMENT_FORBIDDEN';
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'FAIL: staff member was allowed to capture a payment'; END IF;
+  SELECT count(*) INTO count_payments FROM order_payments WHERE restaurant_id=r AND order_id=v_order_id;
+  IF count_payments <> 0 THEN RAISE EXCEPTION 'FAIL: forbidden staff payment created a payment row'; END IF;
 
   result := orvia_capture_order_payment(r,v_order_id,'payment-flow-0001','efectivo',5000,'','test-owner');
   IF result->>'paymentStatus' <> 'partial' OR (result->>'paidAmountCop')::BIGINT <> 5000 THEN
