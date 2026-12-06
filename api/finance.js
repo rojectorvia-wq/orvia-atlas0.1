@@ -31,6 +31,9 @@ export default async function handler(req, res) {
       const access = await sql`SELECT role FROM restaurant_members
         WHERE restaurant_id = ${restaurantId} AND clerk_user_id = ${user.userId} LIMIT 1`;
       if (!access.length) return json(res, 403, { error: "No tienes acceso a este restaurante." });
+      if (![ "owner", "manager" ].includes(access[0].role)) {
+        return json(res, 403, { error: "Los datos financieros son visibles solo para el propietario o un encargado." });
+      }
       const [transactions, totals] = await Promise.all([
         sql`SELECT id, transaction_type AS "transactionType", category, description,
           amount_cop AS "amountCop", payment_method AS "paymentMethod",
