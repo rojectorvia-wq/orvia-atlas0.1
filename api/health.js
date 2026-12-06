@@ -41,6 +41,8 @@ export default async function handler(req, res) {
           to_regclass('public.inventory_movements') IS NOT NULL AS inventory_movements,
           to_regclass('public.financial_transactions') IS NOT NULL AS financial_transactions,
           to_regclass('public.cash_closings') IS NOT NULL AS cash_closings,
+          EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'orvia_financial_cash_close_guard' AND NOT tgisinternal) AS cash_close_finance_guard,
+          EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'orvia_cash_closing_financial_guard' AND NOT tgisinternal) AS cash_close_closing_guard,
           (SELECT count(*)::int FROM public.agent_registry) AS registered_agents
       `;
       database.reachable = true;
@@ -56,7 +58,9 @@ export default async function handler(req, res) {
         schema.inventory_items,
         schema.inventory_movements,
         schema.financial_transactions,
-        schema.cash_closings
+        schema.cash_closings,
+        schema.cash_close_finance_guard,
+        schema.cash_close_closing_guard
       ].every(Boolean);
       database.knowledgeMemoryReady = schema.lucy_research_knowledge === true;
       registeredAgents = Number(schema.registered_agents) || 0;
