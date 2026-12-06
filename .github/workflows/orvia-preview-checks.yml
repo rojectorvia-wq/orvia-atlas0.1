@@ -70,3 +70,10 @@ jobs:
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/tenant-isolation.integration.sql
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/order-fulfillment.integration.sql
           psql -h localhost -U orvia_test -d orvia_test -v ON_ERROR_STOP=1 -f tests/order-payment.integration.sql
+      - name: Verify concurrent order payments are serialized
+        env:
+          PGPASSWORD: orvia_test_only
+          PGHOST: localhost
+          PGUSER: orvia_test
+          PGDATABASE: orvia_test
+        run: bash tests/order-payment-concurrency.sh
