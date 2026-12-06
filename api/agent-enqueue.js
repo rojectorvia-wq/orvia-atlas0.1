@@ -43,8 +43,9 @@ export default async function handler(req, res) {
     const access = await sql`SELECT role FROM restaurant_members
       WHERE restaurant_id = ${restaurantId} AND clerk_user_id = ${user.userId} LIMIT 1`;
     if (!access.length) return json(res, 403, { error: "No tienes acceso a este restaurante." });
-    if (agentId === "luz" && !["owner", "manager"].includes(access[0].role)) {
-      return json(res, 403, { code: "AGENT_ROLE_FORBIDDEN", error: "El agente financiero está disponible solo para el propietario o un encargado." });
+    if (["luz", "jote"].includes(agentId) && !["owner", "manager"].includes(access[0].role)) {
+      const label = agentId === "luz" ? "financiero" : "de inventario";
+      return json(res, 403, { code: "AGENT_ROLE_FORBIDDEN", error: `El agente ${label} está disponible solo para el propietario o un encargado.` });
     }
 
     const recent = await sql`SELECT count(*)::int AS total FROM agent_tasks
