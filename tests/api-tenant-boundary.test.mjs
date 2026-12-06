@@ -19,6 +19,8 @@ async function sql(strings, ...values) {
     return cashDateClosed ? [] : [{ id: "finance-a", transactionType: "expense", category: "Insumos", amountCop: 5000 }];
   }
   if (statement.includes("INSERT INTO cash_closings")) return [{ id: "closing-a", cashDifferenceCop: 0 }];
+  if (statement.includes("FROM agent_tasks t")) return [{ id: "task-a", agentId: "jote", agentName: "ORVIA JOTE", taskType: "analysis", status: "completed", message: "Revisar inventario", answer: "Revisar existencias", createdAt: "2026-12-06T10:00:00Z", updatedAt: "2026-12-06T10:01:00Z" }];
+  if (statement.includes("FROM agent_tasks") && statement.includes("GROUP BY status")) return [{ status: "completed", total: 1 }];
   if (statement.includes("FROM restaurant_members")) {
     const role = memberships.get(`${values[0]}:${values[1]}`);
     return role ? [{ role }] : [];
@@ -73,6 +75,7 @@ const { default: recipesHandler } = await import("../api/recipes.js");
 const { default: purchasesHandler } = await import("../api/purchases.js");
 const { default: purchasePaymentsHandler } = await import("../api/purchase-payments.js");
 const { default: decisionHistoryHandler } = await import("../api/decision-history.js");
+const { default: agentTasksHandler } = await import("../api/agent-tasks.js");
 
 function response() {
   return {
@@ -181,6 +184,29 @@ test("staff alert reads are tenant-scoped and exclude cash-closing alerts", asyn
   assert.ok(alertQuery.values.includes("11111111-1111-4111-8111-111111111111"));
 });
 
+
+test("staff cannot read agent task history", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await agentTasksHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(entry => entry.statement.includes("FROM agent_tasks t")), false);
+});
+
+test("owner can read only the selected restaurant's agent task history", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await agentTasksHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.tasks.length, 1);
+  assert.equal(res.body.summary.completed, 1);
+  const taskQuery = queryLog.find(entry => entry.statement.includes("FROM agent_tasks t"));
+  assert.ok(taskQuery);
+  assert.ok(taskQuery.statement.includes("t.restaurant_id = ?"));
+  assert.ok(taskQuery.values.includes("11111111-1111-4111-8111-111111111111"));
+});
 
 test("staff cannot read the decision history", async () => {
   activeUserId = "staff-a";
