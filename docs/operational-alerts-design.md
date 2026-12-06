@@ -21,6 +21,7 @@ Definir un sistema de alertas común para los restaurantes conectados a ORVIA. L
 | INVENTORY_LOW | JOTE / inventario | warning | Cantidad disponible menor o igual al mínimo configurado |
 | INVENTORY_ZERO | JOTE / inventario | critical | Cantidad disponible igual a cero para un insumo activo |
 | CASH_VARIANCE | LUZ / cierre de caja | warning | Diferencia entre efectivo contado y esperado distinta de cero |
+| SUPPLIER_DUE | LUZ / compras | warning o critical | Compra con saldo pendiente y vencimiento dentro de los próximos 7 días; critical cuando ya venció |
 | CASH_CLOSE_MISSING | DARI / cierres | info | Reservada para una etapa posterior; todavía no se evalúa automáticamente |
 | MENU_INACTIVE | LUCY / menú | info | Regla futura; la migración actual aún no admite esta clave |
 | DATA_SOURCE_UNAVAILABLE | Supervisión / salud | warning | Clave prevista; todavía no se genera automáticamente |
@@ -113,3 +114,8 @@ La interfaz, la API y las migraciones permanecen en la rama de trabajo y en el P
 ## Comprobación de disponibilidad
 
 El endpoint `GET /api/health` comprueba también la existencia de `public.operational_alerts`. La propiedad `database.operationalAlertsReady` permite distinguir una base de datos accesible de una instalación que todavía no recibió la migración de alertas. La preparación general del esquema queda degradada mientras falte esa tabla; esto evita declarar listo el servicio cuando el panel de alertas aún no puede operar.
+
+
+## Alertas de cuentas por pagar
+
+La regla `SUPPLIER_DUE` genera una alerta por compra con saldo pendiente cuya fecha de vencimiento cae hoy o dentro de los próximos siete días. Si la fecha ya pasó, la severidad es crítica. La evaluación resuelve automáticamente la alerta cuando la compra queda saldada o sale de la ventana de siete días. El mensaje incluye proveedor, factura cuando existe, fecha y saldo pendiente. La consulta y las alertas de este tipo son visibles solo para propietario y encargado; el personal operativo no recibe información de deudas. LUZ obtiene un resumen de cuentas por pagar en modo de solo lectura y debe distinguir las deudas pendientes de los egresos efectivamente pagados. No se ejecutan pagos ni se contacta al proveedor.
