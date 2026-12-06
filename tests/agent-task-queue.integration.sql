@@ -19,7 +19,7 @@ DECLARE
 BEGIN
   -- A task cannot be claimed twice through the same ready queue.
   SELECT * INTO v_claim FROM orvia_claim_agent_task('worker-a', 30);
-  IF v_claim.id <> 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' OR v_claim.attempt_count <> 1 THEN
+  IF v_claim.id IS DISTINCT FROM 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'::uuid OR v_claim.attempt_count <> 1 THEN
     RAISE EXCEPTION 'QUEUE_CLAIM_FAILED';
   END IF;
   IF orvia_complete_agent_task(v_claim.id, 'worker-b', '{"answer":"no autorizado"}') THEN
@@ -32,7 +32,7 @@ BEGIN
   UPDATE agent_tasks SET available_at = now() - interval '1 second'
     WHERE id = v_claim.id;
   SELECT * INTO v_claim FROM orvia_claim_agent_task('worker-b', 30);
-  IF v_claim.id <> 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' OR v_claim.attempt_count <> 2 THEN
+  IF v_claim.id IS DISTINCT FROM 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'::uuid OR v_claim.attempt_count <> 2 THEN
     RAISE EXCEPTION 'RECLAIM_FAILED';
   END IF;
 
@@ -42,7 +42,13 @@ BEGIN
     RAISE EXCEPTION 'TASK_NOT_COMPLETED';
   END IF;
 
-  -- Deduplication is scoped to one restaurant; the same key in another tenant is valid.
+  -- A duplicate key in the same tenant is rejected, while another tenant may reuse it.
+  BEGIN
+    INSERT INTO agent_tasks (restaurant_id, agent_id, requested_by, task_type, status, dedupe_key)
+    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'jote', 'queue-owner-a', 'analysis', 'queued', 'queue-test-a');
+    RAISE EXCEPTION 'SAME_TENANT_DEDUPE_NOT_ENFORCED';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
   INSERT INTO agent_tasks (restaurant_id, agent_id, requested_by, task_type, status, dedupe_key)
   VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'jote', 'queue-owner-b', 'analysis', 'queued', 'queue-test-a');
 END;
