@@ -73,3 +73,7 @@
 .lucy-report-result{margin-top:14px;padding:16px;border:1px solid #29476a;border-radius:9px;background:#0b1727;color:#c8d8eb;font-size:12px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
 .lucy-report-result.completed{border-color:#285b51}
 .lucy-report-result.failed{border-color:#744448;color:#ffc3c3}
+
+
+/* Historial de recomendaciones y decisiones */
+.decision-history-panel{margin-top:18px}.decision-history-list{display:grid;gap:0}.decision-history-item{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:14px 0;border-top:1px solid var(--line)}.decision-history-copy{display:grid;gap:6px;min-width:0}.decision-history-copy>b{font-size:12px;color:var(--text)}.decision-history-copy p{margin:0;color:var(--muted);font-size:11px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.decision-history-copy small{color:var(--muted);font-size:9px}.decision-history-form{border-top:1px solid var(--line);margin-top:12px}.decision-history-form textarea{width:100%;min-height:62px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);padding:10px;font:inherit;resize:vertical}.decision-history-form button:disabled{opacity:.6;cursor:wait}@media(max-width:650px){.decision-history-item{flex-direction:column}.decision-history-item>.button{align-self:flex-start}}
