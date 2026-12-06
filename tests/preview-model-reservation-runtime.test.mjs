@@ -7,10 +7,28 @@ const connectionString = "postgresql://preview_user:preview_password@localhost:5
 function createPoolHarness({ connectError } = {}) {
   const calls = [];
   const client = {
-    async query(statement) {
-      calls.push(statement);
-      if (statement === "BEGIN") return { rows: [] };
-      if (statement === "COMMIT" || statement === "ROLLBACK") return { rows: [] };
+    async query(statement, params = []) {
+      calls.push({ statement, params });
+      if (statement === "BEGIN" || statement === "COMMIT" || statement === "ROLLBACK") {
+        return { rows: [] };
+      }
+      if (statement.includes("FROM public.restaurant_model_budgets")) {
+        return { rows: [{
+          id: "budget-1", restaurant_id: "restaurant-1",
+          limit_microusd: "1000", spent_microusd: "100",
+          reserved_microusd: "100", status: "active"
+        }] };
+      }
+      if (statement.includes("FROM public.model_cost_reservations")) return { rows: [] };
+      if (statement.includes("INSERT INTO public.model_cost_reservations")) {
+        return { rows: [{
+          id: "reservation-1", restaurant_id: "restaurant-1",
+          budget_id: "budget-1", status: "reserved", reserved_microusd: "200"
+        }] };
+      }
+      if (statement.includes("UPDATE public.restaurant_model_budgets")) {
+        return { rows: [], rowCount: 1 };
+      }
       throw new Error("Unexpected query in runtime harness");
     },
     release(error) {
@@ -113,25 +131,45 @@ test("Preview runtime closes its pool when the operation fails", async () => {
   assert.equal(calls.at(-1), "end");
 });
 
-test("transaction runner uses one connection and commits before pool shutdown", async () => {
+test("Preview runtime executes a reservation in one transaction and closes the pool", async () => {
   const { FakePool, calls } = createPoolHarness();
-  await withPreviewModelReservationService({
+  const result = await withPreviewModelReservationService({
     connectionString,
     deploymentEnvironment: "preview",
     PoolClass: FakePool,
-    work: async service => {
-      // A deliberately invalid request is rejected before SQL; use a valid
-      // transaction through the repository is covered by PostgreSQL CI.
-      assert.equal(typeof service.reserve, "function");
-      return "ok";
-    }
+    work: service => service.reserve({
+      restaurantId: "restaurant-1",
+      budgetId: "budget-1",
+      idempotencyKey: "runtime-test-request",
+      provider: "test-provider",
+      modelId: "test-model",
+      rateCardVersion: "test-rates-v1",
+      amountMicrousd: 200
+    })
   });
-  assert.deepEqual(calls, [{
-    poolOptions: {
+
+  assert.equal(result.allowed, true);
+  assert.equal(result.reservation.id, "reservation-1");
+  assert.deepEqual(calls.map(call => typeof call === "string" ? call : call.statement), [
+    { poolOptions: {
       connectionString,
       max: 1,
       connectionTimeoutMillis: 5000,
       idleTimeoutMillis: 1000
-    }
-  }, "end"]);
+    } },
+    "connect",
+    "BEGIN",
+    calls[2].statement,
+    calls[3].statement,
+    calls[4].statement,
+    calls[5].statement,
+    "COMMIT",
+    "release",
+    "end"
+  ]);
+  assert.match(calls[2].statement, /^BEGIN$/);
+  assert.match(calls[3].statement, /FOR UPDATE/);
+  assert.match(calls[4].statement, /idempotency_key = \\$3/);
+  assert.match(calls[5].statement, /INSERT INTO public.model_cost_reservations/);
+  assert.match(calls[6].statement, /UPDATE public.restaurant_model_budgets/);
 });
