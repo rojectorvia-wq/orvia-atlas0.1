@@ -14,6 +14,7 @@ AS $$
 DECLARE
   v_order RECORD;
   v_existing RECORD;
+  v_actor_role TEXT;
   v_paid_before BIGINT;
   v_paid_after BIGINT;
   v_payment_id UUID;
@@ -33,6 +34,17 @@ BEGIN
   END IF;
   IF p_payment_reference IS NOT NULL AND length(p_payment_reference) > 120 THEN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ORVIA_INVALID_PAYMENT_REFERENCE';
+  END IF;
+
+  -- Revalidate privileged membership inside the same transaction as payment capture.
+  -- Locking the membership row serializes this operation with concurrent role changes.
+  SELECT role INTO v_actor_role
+    FROM restaurant_members
+    WHERE restaurant_id = p_restaurant_id
+      AND clerk_user_id = p_actor_user_id
+    FOR UPDATE;
+  IF NOT FOUND OR v_actor_role NOT IN ('owner','manager') THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ORVIA_PAYMENT_FORBIDDEN';
   END IF;
 
   -- Serialize all payment captures for this restaurant, then this order.
