@@ -1,0 +1,51 @@
+-- Queue lifecycle checks on disposable PostgreSQL only.
+BEGIN;
+
+INSERT INTO restaurants (id, name) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'ORVIA Cola A'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'ORVIA Cola B');
+INSERT INTO restaurant_members (restaurant_id, clerk_user_id, role) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'queue-owner-a', 'owner'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'queue-owner-b', 'owner');
+INSERT INTO agent_tasks (id, restaurant_id, agent_id, requested_by, task_type, input, status, dedupe_key)
+VALUES
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'jote', 'queue-owner-a', 'analysis', '{"message":"cola de prueba"}', 'queued', 'queue-test-a');
+
+DO $$
+DECLARE
+  v_claim agent_tasks;
+  v_status TEXT;
+  v_ok BOOLEAN;
+BEGIN
+  -- A task cannot be claimed twice through the same ready queue.
+  SELECT * INTO v_claim FROM orvia_claim_agent_task('worker-a', 30);
+  IF v_claim.id <> 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' OR v_claim.attempt_count <> 1 THEN
+    RAISE EXCEPTION 'QUEUE_CLAIM_FAILED';
+  END IF;
+  IF orvia_complete_agent_task(v_claim.id, 'worker-b', '{"answer":"no autorizado"}') THEN
+    RAISE EXCEPTION 'WRONG_WORKER_COMPLETED_TASK';
+  END IF;
+
+  v_status := orvia_fail_agent_task(v_claim.id, 'worker-a', 'TEMPORARY_PROVIDER_ERROR', TRUE, 1);
+  IF v_status <> 'queued' THEN RAISE EXCEPTION 'RETRY_TRANSITION_FAILED'; END IF;
+
+  UPDATE agent_tasks SET available_at = now() - interval '1 second'
+    WHERE id = v_claim.id;
+  SELECT * INTO v_claim FROM orvia_claim_agent_task('worker-b', 30);
+  IF v_claim.id <> 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' OR v_claim.attempt_count <> 2 THEN
+    RAISE EXCEPTION 'RECLAIM_FAILED';
+  END IF;
+
+  v_ok := orvia_complete_agent_task(v_claim.id, 'worker-b', '{"answer":"finalizado"}');
+  IF NOT v_ok THEN RAISE EXCEPTION 'VALID_WORKER_COMPLETION_FAILED'; END IF;
+  IF (SELECT status FROM agent_tasks WHERE id = v_claim.id) <> 'completed' THEN
+    RAISE EXCEPTION 'TASK_NOT_COMPLETED';
+  END IF;
+
+  -- Deduplication is scoped to one restaurant; the same key in another tenant is valid.
+  INSERT INTO agent_tasks (restaurant_id, agent_id, requested_by, task_type, status, dedupe_key)
+  VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'jote', 'queue-owner-b', 'analysis', 'queued', 'queue-test-a');
+END;
+$$;
+
+ROLLBACK;
