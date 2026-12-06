@@ -105,3 +105,12 @@ El módulo \`Compras\` permite registrar proveedores, recibir varios insumos en 
 ## Facturas y vencimientos de proveedores
 
 La migración `2026-12-10-purchase-due-dates.sql` añade número de factura y fecha de vencimiento a cada compra, conserva el aislamiento por restaurante y registra auditoría al guardar esos datos. La consulta de compras calcula el estado de vencimiento con la fecha local `America/Bogota`: pendiente, vencida o saldada, además de los días de atraso. La fecha de vencimiento es informativa y no genera pagos automáticos; los abonos siguen requiriendo autorización del propietario o encargado. La migración solo se aplica en PostgreSQL desechable durante CI hasta contar con aprobación para Neon Preview.
+
+
+## Centro de supervisión LUCY / DARI
+
+La pantalla de alertas presenta ahora un resumen de supervisión: pendientes, alertas críticas, advertencias y asuntos reconocidos. Debajo muestra hasta tres prioridades siguiendo el orden de gravedad y fecha que entrega la API. La bandeja completa conserva el historial y las acciones auditables.
+
+La vista usa únicamente las alertas que el servidor autoriza para el miembro y restaurante seleccionados. El personal no recibe alertas de cierres de caja ni de cuentas por pagar, y la interfaz tampoco muestra controles para reconocer o resolver alertas a ese rol. Solo propietarios y encargados pueden actualizar el estado.
+
+Esta primera versión es una priorización determinista basada en reglas y datos existentes; no debe presentarse como una decisión autónoma generada por IA. La evaluación de alertas sigue siendo manual mediante el botón **Evaluar ahora**: todavía no hay un programador periódico ni notificaciones por WhatsApp. Resolver una alerta registra su estado, pero no ejecuta pagos, compras ni cambios operativos externos.
