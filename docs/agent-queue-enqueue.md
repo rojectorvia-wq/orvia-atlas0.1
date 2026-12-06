@@ -45,3 +45,17 @@ Protecciones:
 8. Añadir pruebas de trabajador, expiración de lease, reintento, revocación de membresía y límites de gasto antes de activar ejecución automática.
 
 No activar el trabajador ni aplicar migraciones en una base real hasta superar las pruebas y obtener aprobación explícita.
+
+## Consulta del estado de una tarea
+
+La ruta `GET /api/agent-task-status?restaurantId=<uuid>&taskId=<uuid>` permite consultar el avance sin exponer el historial completo:
+- Requiere sesión y membresía vigente en el restaurante.
+- Propietarios y encargados pueden consultar tareas del restaurante.
+- El personal solo puede consultar tareas solicitadas por su propia cuenta.
+- Si el rol actual es personal, se bloquea la entrega de resultados de LUZ y JOTE para evitar que sobreviva un permiso financiero o de costos revocado después de generar el informe.
+- Solo devuelve la respuesta cuando la tarea está completada; los errores exponen únicamente un código seguro.
+- Es una lectura; no aprueba ni ejecuta acciones.
+
+## Bloqueo previo a un trabajador que llame al modelo
+
+El repositorio ya contiene componentes de reserva de costes y una función de ciclo de vida que evita reenvíos ambiguos, pero el adaptador PostgreSQL exige un ejecutor transaccional con conexión dedicada y no está conectado a las rutas actuales. El cliente Neon HTTP usado por las APIs no debe pasarse como si ofreciera transacciones de conexión dedicadas. Por tanto, no se conectará aún un trabajador que invoque el proveedor: primero debe integrarse y probarse el adaptador transaccional de reservas, con presupuesto por restaurante, liquidación de coste real y estado desconocido ante resultados ambiguos. Sin esa capa, los reintentos podrían generar llamadas duplicadas o gasto no contabilizado.
