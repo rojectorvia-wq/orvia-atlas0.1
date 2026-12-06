@@ -26,7 +26,7 @@ BEGIN
   IF p_idempotency_key IS NULL OR length(trim(p_idempotency_key)) < 8 OR length(p_idempotency_key) > 120 THEN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ORVIA_INVALID_IDEMPOTENCY_KEY';
   END IF;
-  IF p_payment_method NOT IN ('efectivo','transferencia','tarjeta','otro')
+  IF p_payment_method IS NULL OR p_payment_method NOT IN ('efectivo','transferencia','tarjeta','otro')
     OR p_amount_cop IS NULL OR p_amount_cop <= 0
     OR p_actor_user_id IS NULL OR length(trim(p_actor_user_id)) = 0 THEN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ORVIA_INVALID_PAYMENT';
