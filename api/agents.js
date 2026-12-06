@@ -94,11 +94,11 @@ async function generateAgentReply({ token, model, agent, message, budget, usageL
   }
 }
 
-async function loadOperationalContext(sql, agentId, restaurantId) {
+async function loadOperationalContext(sql, agentId, restaurantId, role) {
   if (agentId === "jote") {
     try {
       const items = await sql`SELECT name, unit, quantity, minimum_quantity AS "minimumQuantity",
-        unit_cost_cop AS "unitCostCop", is_active AS "isActive",
+        CASE WHEN ${role === "owner" || role === "manager"} THEN unit_cost_cop ELSE NULL END AS "unitCostCop", is_active AS "isActive",
         (quantity <= minimum_quantity) AS "lowStock"
         FROM inventory_items WHERE restaurant_id = ${restaurantId}
         ORDER BY (quantity <= minimum_quantity) DESC, name ASC LIMIT 100`;
@@ -109,6 +109,11 @@ async function loadOperationalContext(sql, agentId, restaurantId) {
     }
   }
   if (agentId === "luz") {
+    if (![ "owner", "manager" ].includes(role)) {
+      const error = new Error("AGENT_ROLE_FORBIDDEN");
+      error.code = "AGENT_ROLE_FORBIDDEN";
+      throw error;
+    }
     try {
       const [totals, transactions] = await Promise.all([
         sql`SELECT
@@ -134,6 +139,7 @@ async function loadOperationalContext(sql, agentId, restaurantId) {
       const alerts = await sql`SELECT rule_key AS "ruleKey", severity, status, title, message,
         detected_at AS "detectedAt", entity_type AS "entityType"
         FROM operational_alerts WHERE restaurant_id = ${restaurantId} AND status <> 'resolved'
+          AND (${role !== "staff"} OR entity_type <> 'cash_closing')
         ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
           detected_at DESC LIMIT 100`;
       return { type: "operational_alerts_read_only", available: true, openAlertCount: alerts.length, alerts };
@@ -222,7 +228,7 @@ export default async function handler(req, res) {
           } catch { /* La memoria puede no estar migrada en este entorno. */ }
         }
       }
-      const operationalContext = await loadOperationalContext(sql, agentId, restaurantId);
+      const operationalContext = await loadOperationalContext(sql, agentId, restaurantId, access[0].role);
       const prompt = agentId === "lucy"
         ? JSON.stringify({
           consulta: message,
@@ -243,6 +249,10 @@ export default async function handler(req, res) {
       await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail) VALUES (${restaurantId}, ${user.userId}, 'agent.analysis.completed', ${JSON.stringify({ agentId, taskId })}::jsonb)`;
       return json(res, 200, { taskId, agentId, agentName: agent.name, status: "completed", answer: result.answer, usage: result.usage, research: { attempted: research.attempted, available: research.available, reason: research.reason, sources: research.sources.map(({ title, url, publishedDate }) => ({ title, url, publishedDate })), priorKnowledgeUsed: priorKnowledge.length }, actionsExecuted: false });
     } catch (error) {
+      if (error?.code === "AGENT_ROLE_FORBIDDEN") {
+        await sql`UPDATE agent_tasks SET status = 'failed', error_code = 'AGENT_ROLE_FORBIDDEN', updated_at = now() WHERE id = ${taskId} AND restaurant_id = ${restaurantId}`;
+        return json(res, 403, { code: "AGENT_ROLE_FORBIDDEN", error: "El agente financiero está disponible solo para el propietario o un encargado.", actionsExecuted: false });
+      }
       const safe = safeGatewayError(error);
       await sql`UPDATE agent_tasks SET status = 'failed', error_code = ${safe.code}, result = ${JSON.stringify({ modelBudget: modelBudget.snapshot(), modelUsage: modelUsage.snapshot(), modelUsageSummary: modelUsage.summary() })}::jsonb, updated_at = now() WHERE id = ${taskId} AND restaurant_id = ${restaurantId}`;
       return json(res, safe.status, { taskId, code: safe.code, error: safe.message, actionsExecuted: false });
