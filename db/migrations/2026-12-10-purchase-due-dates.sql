@@ -23,9 +23,11 @@ BEGIN
   v_purchase_id:=(v_result->>'purchaseId')::UUID;
   UPDATE purchases SET invoice_number=v_invoice,due_date=p_due_date
     WHERE restaurant_id=p_restaurant_id AND id=v_purchase_id;
-  INSERT INTO activity_log(restaurant_id,actor_user_id,event_type,detail)
-    VALUES(p_restaurant_id,p_actor_user_id,'purchase.terms_saved',
-      jsonb_build_object('purchaseId',v_purchase_id,'invoiceNumber',v_invoice,'dueDate',p_due_date));
+  IF COALESCE((v_result->>'replayed')::BOOLEAN,FALSE)=FALSE THEN
+    INSERT INTO activity_log(restaurant_id,actor_user_id,event_type,detail)
+      VALUES(p_restaurant_id,p_actor_user_id,'purchase.terms_saved',
+        jsonb_build_object('purchaseId',v_purchase_id,'invoiceNumber',v_invoice,'dueDate',p_due_date));
+  END IF;
   RETURN v_result || jsonb_build_object('invoiceNumber',v_invoice,'dueDate',p_due_date);
 END $$;
 COMMIT;
