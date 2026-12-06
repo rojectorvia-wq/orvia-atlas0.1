@@ -50,6 +50,7 @@ function buildAgentSystemPrompt(agent) {
     "Limítate a análisis, explicaciones y recomendaciones. Las acciones sensibles requieren revisión y aprobación explícita del propietario.",
     ...(agent.name === "ORVIA JOTE" ? ["Cuando recibas datosOperativosAutorizados de inventario, basa tus conclusiones en esas existencias y sus unidades; identifica claramente los insumos bajo mínimo. Si los datos no están disponibles, dilo y no estimes cantidades."] : []),
     ...(agent.name === "ORVIA LUZ" ? ["Cuando recibas datosOperativosAutorizados financieros, usa exclusivamente esos movimientos y totales para calcular resultados; distingue ingresos, egresos y saldo neto. Aclara el periodo y la zona horaria. Si los datos no están disponibles, dilo y no inventes cifras."] : []),
+    ...(agent.name === "ORVIA LUCY" || agent.name === "ORVIA DARI" ? ["Cuando recibas alertasOperativasAutorizadas, resume únicamente las alertas abiertas recibidas; prioriza criticidad, explica el impacto y recomienda el siguiente paso. No marques alertas como resueltas ni ejecutes acciones. Si la fuente no está disponible, dilo claramente."] : []),
     "No solicites contraseñas, claves API, datos bancarios ni información personal innecesaria."
   ].join("\n");
 }
@@ -125,6 +126,22 @@ async function loadOperationalContext(sql, agentId, restaurantId) {
       return { type: "finance_read_only", available: true, timezone: "America/Bogota", totals: totals[0], transactions };
     } catch (error) {
       if (error?.code === "42P01") return { type: "finance_read_only", available: false, reason: "La estructura financiera aún no está instalada en este entorno." };
+      throw error;
+    }
+  }
+  if (agentId === "lucy" || agentId === "dari") {
+    try {
+      const alerts = await sql`SELECT rule_key AS "ruleKey", severity, status, title, message,
+        detected_at AS "detectedAt", entity_type AS "entityType"
+        FROM operational_alerts WHERE restaurant_id = ${restaurantId} AND status <> 'resolved'
+        ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
+          detected_at DESC LIMIT 100`;
+      return { type: "operational_alerts_read_only", available: true, openAlertCount: alerts.length, alerts };
+    } catch (error) {
+      if (error?.code === "42P01") return {
+        type: "operational_alerts_read_only", available: false,
+        reason: "El módulo de alertas aún no está instalado en este entorno."
+      };
       throw error;
     }
   }
@@ -207,9 +224,19 @@ export default async function handler(req, res) {
       }
       const operationalContext = await loadOperationalContext(sql, agentId, restaurantId);
       const prompt = agentId === "lucy"
-        ? JSON.stringify({ consulta: message, conocimientoPrevioAprobado: priorKnowledge, fuentesExternas: research.sources })
+        ? JSON.stringify({
+          consulta: message,
+          conocimientoPrevioAprobado: priorKnowledge,
+          fuentesExternas: research.sources,
+          alertasOperativasAutorizadas: operationalContext
+        })
         : operationalContext
-          ? JSON.stringify({ consulta: message, datosOperativosAutorizados: operationalContext })
+          ? JSON.stringify({
+            consulta: message,
+            ...(agentId === "dari"
+              ? { alertasOperativasAutorizadas: operationalContext }
+              : { datosOperativosAutorizados: operationalContext })
+          })
           : message;
       const result = await generateAgentReply({ token, model, agent, message: prompt, budget: modelBudget, usageLedger: modelUsage });
       await sql`UPDATE agent_tasks SET status = 'completed', result = ${JSON.stringify({ answer: result.answer, usage: result.usage, modelBudget: modelBudget.snapshot(), modelUsage: modelUsage.snapshot(), modelUsageSummary: modelUsage.summary() })}::jsonb, updated_at = now() WHERE id = ${taskId} AND restaurant_id = ${restaurantId}`;
