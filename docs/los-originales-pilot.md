@@ -114,3 +114,12 @@ La pantalla de alertas presenta ahora un resumen de supervisión: pendientes, al
 La vista usa únicamente las alertas que el servidor autoriza para el miembro y restaurante seleccionados. El personal no recibe alertas de cierres de caja ni de cuentas por pagar, y la interfaz tampoco muestra controles para reconocer o resolver alertas a ese rol. Solo propietarios y encargados pueden actualizar el estado.
 
 Esta primera versión es una priorización determinista basada en reglas y datos existentes; no debe presentarse como una decisión autónoma generada por IA. La evaluación de alertas sigue siendo manual mediante el botón **Evaluar ahora**: todavía no hay un programador periódico ni notificaciones por WhatsApp. Resolver una alerta registra su estado, pero no ejecuta pagos, compras ni cambios operativos externos.
+
+
+### Informe operativo de LUCY bajo demanda
+
+En el Centro de supervisión, cualquier miembro autorizado del restaurante puede solicitar un informe a LUCY. La solicitud se envía explícitamente a `POST /api/agents` y consume una consulta del agente; no se ejecuta al abrir la pantalla ni en segundo plano.
+
+El informe solicita situación general, prioridades, siguiente revisión recomendada y datos faltantes. LUCY recibe únicamente las alertas abiertas que la API autoriza para el rol del solicitante; para personal, las alertas de caja y cuentas por pagar quedan excluidas en el servidor. El resultado se presenta como análisis, no como acción realizada. Si el motor de IA no está configurado o falla, la interfaz muestra el error sin simular una respuesta.
+
+El botón permite pedir un nuevo análisis. No se cambian estados de alertas ni se realizan pagos, compras o notificaciones externas.
