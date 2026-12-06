@@ -113,7 +113,7 @@ test("privileged enqueue is blocked if the role is downgraded before the insert"
   assert.equal(res.body.code, "AGENT_ROLE_FORBIDDEN");
   const insert = queries.find(q => q.statement.includes("INSERT INTO agent_tasks"));
   assert.ok(insert.statement.includes("FROM restaurant_members AS current_member"));
-  assert.equal(queries.some(q => q.statement.includes("SELECT id, status, agent_id AS")), true);
+  assert.equal(queries.some(q => q.statement.includes("agent_id AS") && q.statement.includes("JOIN restaurant_members AS current_member")), true);
 });
 
 
