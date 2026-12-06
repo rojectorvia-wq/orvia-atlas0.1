@@ -47,7 +47,8 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 - `api/inventory.js`: lectura, creación y edición de insumos; la edición y su auditoría son atómicas.
 - `api/inventory-movements.js`: registra compras, consumos y mermas, actualiza existencias y audita el movimiento.
 - `api/finance.js`: lectura de movimientos y totales, además de creación de ingresos/egresos para owner/manager.
-- `api/cash-close.js`: calcula el efectivo esperado del día en zona horaria America/Bogota, registra el efectivo inicial y contado, calcula diferencias y evita cierres duplicados.
+- `api/cash-close.js`: calcula el efectivo esperado del día en zona horaria America/Bogota, registra el efectivo inicial y contado, calcula diferencias y evita cierres duplicados. La operación bloquea la fila del restaurante para coordinarse con pagos y movimientos financieros.
+- `api/finance.js`: serializa las altas manuales de ingresos/egresos con el cierre diario, bloqueando la fila del restaurante y comprobando que la fecha siga abierta dentro de la misma sentencia.
 - `api/orders.js`: crea pedidos estructurados con precios calculados en servidor, evita duplicados mediante idempotencia y comprueba membresía del restaurante.
 - `api/order-payment.js`: permite al propietario o encargado capturar pagos mediante la función transaccional `orvia_capture_order_payment`; registra el pago, ingreso financiero, consumo de receta/inventario y auditoría como una sola operación atómica.
 - `api/agents.js`: JOTE recibe existencias y alertas de bajo stock; LUZ recibe movimientos y totales financieros. Ambos solo analizan y no pueden ejecutar escrituras.
