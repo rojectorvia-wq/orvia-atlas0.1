@@ -161,7 +161,6 @@ test("Preview runtime executes a reservation in one transaction and closes the p
   assert.deepEqual(calls.slice(1).map(call => typeof call === "string" ? call : call.statement), [
     "connect",
     "BEGIN",
-    calls[2].statement,
     calls[3].statement,
     calls[4].statement,
     calls[5].statement,
