@@ -56,10 +56,12 @@ export default async function handler(req, res) {
     if (!access) return json(res, 403, { error: "No tienes acceso a este restaurante." });
 
     if (req.method === "GET") {
+      const canViewCashAlerts = [ "owner", "manager" ].includes(access.role);
       const alerts = await sql`SELECT id, rule_key AS "ruleKey", entity_type AS "entityType",
         entity_id AS "entityId", severity, status, title, message, detected_at AS "detectedAt",
         acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"
         FROM operational_alerts WHERE restaurant_id = ${restaurantId}
+          AND (${canViewCashAlerts} OR entity_type <> 'cash_closing')
         ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
           detected_at DESC LIMIT 200`;
       return json(res, 200, { alerts });
