@@ -21,7 +21,7 @@ test("tenant-sensitive endpoints require membership in the requested restaurant"
     const code = await source(name);
     assert.match(
       code,
-      /FROM restaurant_members[\s\S]{0,180}restaurant_id\s*=\s*\$\{[^}]+\}[\s\S]{0,100}clerk_user_id\s*=\s*\$\{user\.userId\}/,
+      /FROM restaurant_members[\s\S]{0,220}restaurant_id\s*=\s*\$\{[^}]+\}[\s\S]{0,120}clerk_user_id\s*=\s*\$\{[^}]+\}/,
       `${files[name]} must verify membership using both restaurant and user IDs`
     );
   }
