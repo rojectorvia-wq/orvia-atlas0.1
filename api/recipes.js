@@ -105,6 +105,7 @@ export default async function handler(req, res) {
         DELETE FROM recipe_ingredients
         WHERE restaurant_id = ${v.restaurantId}
           AND recipe_id = (SELECT id FROM recipe)
+        RETURNING id
       ), added AS (
         INSERT INTO recipe_ingredients (restaurant_id, recipe_id, inventory_item_id, quantity_per_unit)
         SELECT ${v.restaurantId}, recipe.id, ingredient.inventory_item_id, ingredient.quantity_per_unit
