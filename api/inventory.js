@@ -40,9 +40,11 @@ export default async function handler(req, res) {
     if (req.method === "GET") {
       const restaurantId = String(req.query.restaurantId || "");
       if (!z.string().uuid().safeParse(restaurantId).success) return json(res, 400, { error: "Restaurante no válido." });
-      if (!await member(sql, restaurantId, user.userId)) return json(res, 403, { error: "No tienes acceso a este restaurante." });
+      const access = await member(sql, restaurantId, user.userId);
+      if (!access) return json(res, 403, { error: "No tienes acceso a este restaurante." });
+      const canViewCosts = [ "owner", "manager" ].includes(access.role);
       const items = await sql`SELECT id, name, unit, quantity, minimum_quantity AS "minimumQuantity",
-        unit_cost_cop AS "unitCostCop", is_active AS "isActive",
+        CASE WHEN ${canViewCosts} THEN unit_cost_cop ELSE NULL END AS "unitCostCop", is_active AS "isActive",
         (quantity <= minimum_quantity) AS "lowStock", updated_at AS "updatedAt"
         FROM inventory_items WHERE restaurant_id = ${restaurantId}
         ORDER BY is_active DESC, name ASC LIMIT 500`;
