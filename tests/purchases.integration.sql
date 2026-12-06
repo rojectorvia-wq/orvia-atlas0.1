@@ -31,6 +31,9 @@ BEGIN
   IF result->>'replayed'<>'true' THEN RAISE EXCEPTION 'FAIL: purchase retry was not idempotent'; END IF;
   SELECT quantity INTO qty FROM inventory_items WHERE restaurant_id=r AND id=item;
   IF qty<>7 THEN RAISE EXCEPTION 'FAIL: idempotent retry duplicated stock'; END IF;
+  UPDATE purchases SET invoice_number='FAC-LO-001',due_date=(now() AT TIME ZONE 'America/Bogota')::date-2 WHERE restaurant_id=r AND id=purchase_id;
+  IF NOT EXISTS (SELECT 1 FROM purchases WHERE restaurant_id=r AND id=purchase_id AND invoice_number='FAC-LO-001' AND due_date=(now() AT TIME ZONE 'America/Bogota')::date-2) THEN RAISE EXCEPTION 'FAIL: invoice and due date were not stored'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchases WHERE restaurant_id=r AND id=purchase_id AND amount_paid_cop<total_cop AND due_date<(now() AT TIME ZONE 'America/Bogota')::date) THEN RAISE EXCEPTION 'FAIL: overdue purchase should be detectable'; END IF;
   result:=orvia_pay_purchase(r,purchase_id,'supplier-pay-0001','transferencia',2500,'owner-test');
   IF result->>'paymentStatus'<>'partial' OR (result->>'balanceCop')::BIGINT<>1500 THEN
     RAISE EXCEPTION 'FAIL: partial supplier payment incorrect: %',result;
