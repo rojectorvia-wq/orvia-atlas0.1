@@ -47,7 +47,7 @@ Verificar también que una sesión ausente o inválida reciba 401 y que un usuar
 - [ ] Después de un cierre, no se permite registrar movimientos retroactivos para esa fecha.
 - [ ] El cálculo de fecha usa America/Bogota, incluidos movimientos cerca de medianoche UTC.
 
-**Bloqueo técnico identificado:** el endpoint financiero comprueba si la fecha está cerrada y luego inserta el movimiento en operaciones separadas. El cierre puede ocurrir entre ambas operaciones. Antes de habilitar el piloto real, ambos flujos deben serializarse por restaurante y fecha (por ejemplo, con un bloqueo transaccional compartido) y probarse con solicitudes concurrentes. Hasta entonces, la regla de no registrar movimientos retroactivos no está protegida frente a esa carrera.
+**Protección añadida en código de base de datos:** la migración `2026-12-06-cash-close-concurrency-guard.sql` instala triggers que toman el mismo bloqueo transaccional por restaurante y fecha tanto al insertar un movimiento financiero como al crear un cierre. Si el movimiento obtiene primero el bloqueo, el cierre espera y lo incluye; si el cierre obtiene primero el bloqueo, el movimiento posterior se rechaza. La API traduce ese rechazo a HTTP 409. Esta protección solo existe en una base de datos después de aplicar la migración; debe probarse con solicitudes concurrentes en Neon Preview antes del piloto real.
 
 ## 5. Agentes y límites de acción
 
