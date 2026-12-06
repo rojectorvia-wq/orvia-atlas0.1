@@ -172,7 +172,7 @@ test("staff alert reads are tenant-scoped and exclude cash-closing alerts", asyn
   const alertQuery = queryLog.find(query => query.statement.includes("FROM operational_alerts"));
   assert.ok(alertQuery);
   assert.ok(alertQuery.statement.includes("restaurant_id = ?"));
-  assert.ok(alertQuery.statement.includes("entity_type <> 'cash_closing'"));
+  assert.ok(alertQuery.statement.includes("entity_type NOT IN ('cash_closing','supplier_purchase')"));
   assert.ok(alertQuery.values.includes("11111111-1111-4111-8111-111111111111"));
 });
 
