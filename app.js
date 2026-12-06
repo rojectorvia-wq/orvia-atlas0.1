@@ -385,11 +385,11 @@
 
   // ORVIA 0.2 — Nébula: módulos ampliados de demostración.
   const extraModules = [
-    ["finance","Finanzas","◈"],["inventory","Inventario","▦"],["marketing","Marketing","✦"],
+    ["finance","Finanzas","◈"],["inventory","Inventario","▦"],["alerts","Alertas","!"],["marketing","Marketing","✦"],
     ["customers","Clientes","♙"],["purchases","Compras","⇄"],["staff","Personal","♧"],
     ["restaurant","Restaurante","⌂"],["analytics","Analítica","⌁"],["settings","Configuración","⚙"]
   ];
-  const moduleNames = {finance:"Finanzas",inventory:"Inventario",marketing:"Marketing",customers:"Clientes",purchases:"Compras",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
+  const moduleNames = {finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Compras",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
   const nav = $(".nav");
   const main = $(".main");
   extraModules.forEach(([id,label,icon])=>{
@@ -427,6 +427,55 @@
   function renderInventory(){
     $("#module-inventory").innerHTML='<div class="notice"><span>ⓘ</span><p>Existencias ficticias para mostrar alertas de JOTE. No se envían compras ni pedidos a proveedores.</p></div><section class="panel"><div class="panel-heading"><div><h3>Existencias del restaurante</h3><p>Alerta cuando el nivel llega al mínimo</p></div><button class="button primary" id="inventory-restock">Simular reposición</button></div><div class="order-table-wrap"><table class="order-table"><thead><tr><th>PRODUCTO</th><th>EXISTENCIA</th><th>MÍNIMO</th><th>ESTADO</th></tr></thead><tbody>'+inventoryItems.map((x,i)=>'<tr><td>'+x.name+'</td><td>'+x.qty+' '+x.unit+'</td><td>'+x.min+' '+x.unit+'</td><td>'+(x.qty<=x.min?'<span class="status prep">Reponer</span>':'<span class="status done">Disponible</span>')+'</td></tr>').join("")+'</tbody></table></div></section>';
     $("#inventory-restock").addEventListener("click",()=>{inventoryItems.forEach(x=>{if(x.qty<=x.min)x.qty+=x.min*2;});record("JOTE · Reposición simulada","Se actualizaron existencias ficticias del inventario.");renderInventory();pulseAgent("jote","Revisó niveles y simuló reposición");notify("Reposición de demostración completada.");});
+  }
+  async function renderOperationalAlerts(){
+    const root=$("#module-alerts");
+    if(DEMO_MODE){
+      root.innerHTML='<div class="notice"><span>ⓘ</span><p>Esta demostración utiliza datos ficticios. Las alertas reales de Los Originales aparecerán al iniciar sesión y conectar su espacio de restaurante.</p></div><section class="panel"><div class="empty">Centro de alertas listo para conectarse al sistema operativo.</div></section>';
+      return;
+    }
+    if(!activeRestaurantId || !clerkInstance){
+      root.innerHTML='<section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para consultar sus alertas.</div></section>';
+      return;
+    }
+    root.innerHTML='<section class="panel"><div class="empty">Consultando alertas del restaurante…</div></section>';
+    try{
+      const token=await clerkInstance.getToken();
+      const response=await fetch("/api/alerts?restaurantId="+encodeURIComponent(activeRestaurantId),{headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.error || "No se pudieron cargar las alertas.");
+      const alerts=Array.isArray(data.alerts)?data.alerts:[];
+      const open=alerts.filter(a=>a.status!=="resolved").length;
+      const critical=alerts.filter(a=>a.severity==="critical" && a.status!=="resolved").length;
+      root.innerHTML='<div class="section-heading"><div><h2>Supervisión operativa</h2><p>Alertas vinculadas al restaurante seleccionado.</p></div><button class="button primary" id="alerts-evaluate">Evaluar ahora</button></div><div class="stats-grid">'+moduleCard("ALERTAS ABIERTAS",open,"Pendientes de revisión")+moduleCard("CRÍTICAS",critical,"Requieren prioridad")+moduleCard("TOTAL REGISTRADO",alerts.length,"Incluye resueltas")+'</div><section class="panel"><div class="panel-heading"><div><h3>Bandeja de alertas</h3><p>Las acciones quedan registradas en la actividad del restaurante.</p></div><button class="text-button" id="alerts-refresh">Actualizar</button></div><div class="alert-list">'+(alerts.length?alerts.map(a=>'<article class="alert-row"><div class="alert-main"><div class="alert-meta"><span class="status '+(a.severity==="critical"?"prep":a.status==="resolved"?"done":"")+'">'+escapeHtml(a.severity==="critical"?"Crítica":a.severity==="warning"?"Advertencia":"Información")+'</span><span class="alert-status">'+escapeHtml(a.status==="resolved"?"Resuelta":a.status==="acknowledged"?"Reconocida":"Abierta")+'</span></div><b>'+escapeHtml(a.title)+'</b><p>'+escapeHtml(a.message)+'</p><small>Detectada: '+(a.detectedAt?new Date(a.detectedAt).toLocaleString("es-CO"):"—")+'</small></div><div class="alert-actions">'+(a.status==="open"?'<button class="button subtle" data-alert-action="acknowledge" data-alert-id="'+escapeHtml(a.id)+'">Reconocer</button>':'')+(a.status!=="resolved"?'<button class="button primary" data-alert-action="resolve" data-alert-id="'+escapeHtml(a.id)+'">Resolver</button>':'')+'</div></article>').join(""):'<div class="empty">No hay alertas registradas. Puedes ejecutar una evaluación.</div>')+'</div></section>';
+      $("#alerts-evaluate").addEventListener("click",()=>evaluateOperationalAlerts());
+      $("#alerts-refresh").addEventListener("click",()=>renderOperationalAlerts());
+      root.querySelectorAll("[data-alert-action]").forEach(button=>button.addEventListener("click",()=>updateOperationalAlert(button.dataset.alertId,button.dataset.alertAction)));
+    }catch(error){
+      root.innerHTML='<section class="panel"><div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudieron consultar las alertas.")+'</div></section>';
+    }
+  }
+  async function evaluateOperationalAlerts(){
+    if(DEMO_MODE || !activeRestaurantId || !clerkInstance){notify("Conecta un restaurante con sesión iniciada para evaluar alertas.");return;}
+    try{
+      const token=await clerkInstance.getToken();
+      const response=await fetch("/api/alerts",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({restaurantId:activeRestaurantId})});
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.error||"No se pudieron evaluar las alertas.");
+      notify("Evaluación completada. Alertas revisadas: "+(data.alerts?.length||0)+".");
+      await renderOperationalAlerts();
+    }catch(error){notify(error.message||"No se pudo completar la evaluación.");}
+  }
+  async function updateOperationalAlert(alertId,action){
+    if(!activeRestaurantId || !clerkInstance)return;
+    try{
+      const token=await clerkInstance.getToken();
+      const response=await fetch("/api/alerts",{method:"PATCH",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({restaurantId:activeRestaurantId,alertId,action})});
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.error||"No se pudo actualizar la alerta.");
+      notify(action==="resolve"?"Alerta resuelta y registrada.":"Alerta reconocida y registrada.");
+      await renderOperationalAlerts();
+    }catch(error){notify(error.message||"No se pudo actualizar la alerta.");}
   }
   function renderMarketing(){
     $("#module-marketing").innerHTML='<div class="notice"><span>ⓘ</span><p>XEL prepara campañas de ejemplo. No se publica contenido ni se contactan clientes reales.</p></div><section class="panel"><div class="panel-heading"><div><h3>Campañas de marketing</h3><p>Ideas y estado de cada campaña</p></div><button class="button primary" id="marketing-launch">Activar campaña demo</button></div><div class="order-list">'+campaigns.map((c,i)=>'<div class="order-row"><div><b>'+escapeHtml(c.name)+'</b><small>'+escapeHtml(c.channel)+' · Presupuesto ilustrativo: '+money(c.budget)+'</small></div><div class="order-right"><strong>'+c.status+'</strong><small>'+c.reach+' alcance simulado</small></div></div>').join("")+'</div></section><div class="content-grid"><section class="panel"><h3>Oportunidad detectada</h3><p class="muted small">Promocionar un combo de hamburguesa y limonada en horas de menor demanda, midiendo pedidos antes y después.</p></section><section class="panel"><h3>Recomendación de XEL</h3><p class="muted small">Probar una campaña pequeña, comparar resultados y ajustar el presupuesto según el rendimiento.</p></section></div>';
@@ -572,6 +621,7 @@
     $("#breadcrumb").textContent=moduleNames[name]||({overview:"Resumen",orders:"Pedidos",agents:"Centro de agentes",activity:"Registro de actividad"})[name]||"Resumen";
     if(name==="finance")renderFinance();
     if(name==="inventory")renderInventory();
+    if(name==="alerts")renderOperationalAlerts();
     if(name==="marketing")renderMarketing();
     if(["customers","purchases","staff","restaurant","analytics","settings"].includes(name))renderSimpleModule(name);
   };
