@@ -9,12 +9,12 @@ Rama afectada: `feat/los-originales-pilot-foundation`
 - El proyecto Vercel está vinculado al repositorio GitHub `rojectorvia-wq/orvia-atlas0.1`.
 - El equipo Vercel identificado usa el plan `Hobby`.
 - El proyecto tiene Node.js `24.x` configurado y no tiene framework detectado (`framework: null`).
-- En la consulta más reciente se revisaron los diez despliegues más recientes de la rama; los diez figuran en estado `ERROR`.
-- El despliegue más reciente revisado es `dpl_FDCG4kzdkK911UVBkW3BgU9NjXgc`, asociado al commit `c7d3a9549ab5b347a7cfb904317498fbf82667b9` (`test: assert SQL placeholder without regex escaping`).
-- Ese despliegue informa `BUILD_FAILED` y `Resource provisioning failed`; pasó a estado de error aproximadamente un segundo después de iniciar.
-- La consulta de eventos de compilación para ese despliegue devolvió una lista vacía, sin mensaje adicional que permita identificar la causa.
-- GitHub Actions para el mismo commit completó correctamente los jobs `validation` y `tenant-isolation-postgres` (run #548), incluida la integración JavaScript contra PostgreSQL desechable, reservas concurrentes de presupuesto y pagos concurrentes.
-- El despliegue fallido más reciente está vinculado al SHA correcto de la rama, por lo que Vercel sí recibió el commit nuevo; el fallo continúa siendo de aprovisionamiento y no aporta evidencia de un error de compilación de la aplicación.
+- En la consulta del 6 de diciembre se revisaron los tres despliegues más recientes de la rama; los tres figuran en estado `ERROR`.
+- El despliegue más reciente revisado es `dpl_HEH6eTVpw7PYSXAjgM44SUwEf9sq`, asociado al commit `f1091a6618830e054798fd625504d339a7b0930d` (`test: cover staff restrictions for finance and inventory agents`).
+- También falló `dpl_EedRrZsQkgyrReHnQVjrAV5T8zfc` para el commit `9cde28f4919dfbf88f65c55c886f89ef747e5ecc` y `dpl_MErQtjR91pLbp6EA8u1UaXDzm67E` para `b07427111357ab37db51db756721b3dadefa916e`.
+- La consulta de eventos de compilación para el despliegue más reciente devolvió una lista vacía, sin mensaje adicional que permita identificar la causa.
+- GitHub Actions para el commit `f1091a6618830e054798fd625504d339a7b0930d` completó correctamente los jobs `validation` y `tenant-isolation-postgres` (runs #47680459897 y #47680456058); el commit anterior `9cde28f...` también completó ambos jobs correctamente.
+- Los despliegues están vinculados a los SHA correctos de la rama, por lo que Vercel sí recibió los commits nuevos; el fallo sigue sin aportar evidencia de un error de compilación de la aplicación.
 - No se modificaron ajustes de Vercel ni variables de entorno, no se ejecutaron migraciones en Neon y no se conectó Preview a Producción.
 
 ## Interpretación prudente
@@ -36,4 +36,4 @@ No se debe cambiar Node 24, seleccionar una máquina de compilación de pago, ac
 
 ## Estado
 
-Diagnóstico ampliado actualizado al commit `c7d3a954`; CI está completamente verde, pero Preview de Vercel sigue fallando con `Resource provisioning failed` y sin eventos de compilación. Causa raíz todavía no confirmada. No se modificaron ajustes de Vercel, no se cambiaron variables de entorno, no se inició un nuevo despliegue manual y no se incurrió en gasto adicional.
+Diagnóstico ampliado revisado el 6 de diciembre de 2026: CI está completamente verde para el commit `f1091a6618830e054798fd625504d339a7b0930d`, pero los tres despliegues recientes de Preview continúan en `ERROR` y la consulta del despliegue más reciente no devolvió eventos. Causa raíz todavía no confirmada. No se modificaron ajustes de Vercel, no se cambiaron variables de entorno, no se inició un nuevo despliegue manual y no se incurrió en gasto adicional.
