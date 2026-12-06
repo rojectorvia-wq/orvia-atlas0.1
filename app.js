@@ -111,6 +111,7 @@
     $("#sidebar").classList.remove("open");
     if (name === "orders") renderOrders();
     if (name === "menu") renderMenuManagement();
+    if (name === "pos") renderPointOfSale();
   }
   function openOrderDialog() { $("#order-dialog").showModal(); }
   function closeOrderDialog() { $("#order-dialog").close(); }
@@ -390,11 +391,11 @@
 
   // ORVIA 0.2 — Nébula: módulos ampliados de demostración.
   const extraModules = [
-    ["menu","Menú y recetas","☷"],["finance","Finanzas","◈"],["inventory","Inventario","▦"],["alerts","Alertas","!"],["marketing","Marketing","✦"],
+    ["pos","Punto de venta","＄"],["menu","Menú y recetas","☷"],["finance","Finanzas","◈"],["inventory","Inventario","▦"],["alerts","Alertas","!"],["marketing","Marketing","✦"],
     ["customers","Clientes","♙"],["purchases","Compras","⇄"],["staff","Personal","♧"],
     ["restaurant","Restaurante","⌂"],["analytics","Analítica","⌁"],["settings","Configuración","⚙"]
   ];
-  const moduleNames = {menu:"Menú y recetas",finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Compras",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
+  const moduleNames = {pos:"Punto de venta",menu:"Menú y recetas",finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Compras",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
   const nav = $(".nav");
   const main = $(".main");
   extraModules.forEach(([id,label,icon])=>{
@@ -439,6 +440,67 @@
     const data=await response.json();
     if(!response.ok) throw new Error(data.error || "No se pudo completar la operación.");
     return data;
+  }
+  async function renderPointOfSale(){
+    const root=$("#module-pos");
+    if(DEMO_MODE){
+      root.innerHTML='<div class="notice"><span>ⓘ</span><p>El punto de venta real solo funciona con sesión autenticada y un restaurante conectado. La demostración no registra cobros ni modifica inventario.</p></div><section class="panel"><div class="empty">Conecta un restaurante para comenzar a registrar pedidos reales.</div></section>';
+      return;
+    }
+    if(!activeRestaurantId || !clerkInstance){
+      root.innerHTML='<section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para usar el punto de venta.</div></section>';return;
+    }
+    root.innerHTML='<section class="panel"><div class="empty">Cargando productos y pedidos…</div></section>';
+    try{
+      const [menuData,orderData]=await Promise.all([
+        restaurantApi("/api/menu?restaurantId="+encodeURIComponent(activeRestaurantId)),
+        restaurantApi("/api/orders?restaurantId="+encodeURIComponent(activeRestaurantId))
+      ]);
+      const products=(menuData.items||[]).filter(item=>item.isActive);
+      const orders=orderData.orders||[];
+      const canPay=["owner","manager"].includes(activeRestaurantRole);
+      root.innerHTML=
+        '<div class="notice"><span>ⓘ</span><p><b>Ventas conectadas.</b> El servidor calcula los precios desde el menú; el navegador no puede alterar el total. Confirmar un pago completo activa la validación de receta e inventario.</p></div>'+
+        '<section class="panel"><div class="panel-heading"><div><h3>Nuevo pedido</h3><p>Selecciona productos y cantidades</p></div></div>'+
+        (products.length?'<form id="pos-order-form" class="module-form"><label>Cliente o mesa<input name="customer" maxlength="100" placeholder="Cliente mostrador"></label><div class="recipe-ingredients">'+products.map(item=>'<label class="recipe-ingredient"><span><b>'+escapeHtml(item.name)+'</b><small>'+money(Number(item.priceCop))+'</small></span><input type="number" min="0" max="1000" step="1" value="0" inputmode="numeric" aria-label="Cantidad de '+escapeHtml(item.name)+'" data-pos-product="'+escapeHtml(item.id)+'"></label>').join("")+'</div><button class="button primary" type="submit">Crear pedido</button></form>':'<div class="empty">No hay productos activos. Primero configura el menú.</div>')+
+        '</section><section class="panel"><div class="panel-heading"><div><h3>Pedidos recientes</h3><p>'+orders.length+' pedidos consultados · datos del restaurante</p></div><button class="button subtle" id="pos-refresh">Actualizar</button></div>'+
+        (orders.length?'<div class="order-list">'+orders.map(order=>{
+          const amount=Number(order.amount)||0;
+          const paymentStatus=order.paymentStatus||"pending";
+          return '<article class="menu-admin-row"><div class="menu-admin-main"><b>'+escapeHtml(order.customer||"Cliente")+' · '+money(amount)+'</b><small>'+escapeHtml(order.items||"")+'</small><span class="status '+(paymentStatus==="paid"?"done":"prep")+'">'+(paymentStatus==="paid"?"Pagado":paymentStatus==="partial"?"Pago parcial":"Pendiente de pago")+'</span></div>'+
+            (canPay && paymentStatus!=="paid"?'<button class="button primary" type="button" data-pos-pay="'+escapeHtml(order.id)+'" data-pos-amount="'+amount+'">Cobrar '+money(amount)+'</button>':'')+'</article>';
+        }).join("")+'</div>':'<div class="empty">Todavía no hay pedidos registrados.</div>')+'</section>';
+      $("#pos-refresh").addEventListener("click",renderPointOfSale);
+      $("#pos-order-form")?.addEventListener("submit",async event=>{
+        event.preventDefault();
+        const form=event.currentTarget;
+        const lines=[...form.querySelectorAll("[data-pos-product]")].map(input=>({menuItemId:input.dataset.posProduct,quantity:Number(input.value)})).filter(line=>line.quantity>0);
+        if(!lines.length){notify("Selecciona al menos un producto.");return;}
+        const customer=String(new FormData(form).get("customer")||"").trim()||"Cliente mostrador";
+        try{
+          const created=await restaurantApi("/api/orders",{method:"POST",body:JSON.stringify({restaurantId:activeRestaurantId,customer,idempotencyKey:crypto.randomUUID(),lines})});
+          notify("Pedido creado. Total calculado por el servidor: "+money(Number(created.order.amount)));
+          await renderPointOfSale();
+        }catch(error){notify(error.message||"No se pudo crear el pedido.");}
+      });
+      root.querySelectorAll("[data-pos-pay]").forEach(button=>button.addEventListener("click",async()=>{
+        if(!canPay){notify("Solo propietario o encargado puede confirmar pagos.");return;}
+        const orderId=button.dataset.posPay, amountCop=Number(button.dataset.posAmount);
+        const paymentMethod=window.prompt("Medio de pago: efectivo, transferencia, tarjeta u otro","efectivo");
+        if(!paymentMethod)return;
+        const method=paymentMethod.trim().toLowerCase();
+        if(!["efectivo","transferencia","tarjeta","otro"].includes(method)){notify("Medio de pago no válido.");return;}
+        if(!window.confirm("¿Confirmar el pago completo de "+money(amountCop)+"?"))return;
+        try{
+          await restaurantApi("/api/order-payment",{method:"POST",body:JSON.stringify({restaurantId:activeRestaurantId,orderId,idempotencyKey:crypto.randomUUID(),paymentMethod:method,amountCop})});
+          notify("Pago confirmado. Inventario y finanzas actualizados por el servidor.");
+          await renderPointOfSale();
+        }catch(error){notify(error.message||"No se pudo confirmar el pago.");}
+      }));
+    }catch(error){
+      root.innerHTML='<section class="panel"><div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudo cargar el punto de venta.")+'</div><button class="button subtle" id="pos-retry">Reintentar</button></section>';
+      $("#pos-retry").addEventListener("click",renderPointOfSale);
+    }
   }
   async function renderMenuManagement(){
     const root=$("#module-menu");
@@ -718,6 +780,7 @@
     originalShowView(name);
     $("#breadcrumb").textContent=moduleNames[name]||({overview:"Resumen",orders:"Pedidos",agents:"Centro de agentes",activity:"Registro de actividad"})[name]||"Resumen";
     if(name==="menu")renderMenuManagement();
+    if(name==="pos")renderPointOfSale();
     if(name==="finance")renderFinance();
     if(name==="inventory")renderInventory();
     if(name==="alerts")renderOperationalAlerts();
