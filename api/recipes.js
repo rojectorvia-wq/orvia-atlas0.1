@@ -90,7 +90,10 @@ export default async function handler(req, res) {
       return json(res, 400, { error: "Uno o más insumos no existen, están inactivos o pertenecen a otro restaurante." });
     }
 
-    const ingredientsJson = JSON.stringify(v.ingredients);
+    const ingredientsJson = JSON.stringify(v.ingredients.map(item => ({
+      inventory_item_id: item.inventoryItemId,
+      quantity_per_unit: item.quantityPerUnit
+    })));
     const rows = await sql`
       WITH recipe AS (
         INSERT INTO recipes (restaurant_id, menu_item_id, instructions, is_active)
@@ -106,6 +109,7 @@ export default async function handler(req, res) {
         INSERT INTO recipe_ingredients (restaurant_id, recipe_id, inventory_item_id, quantity_per_unit)
         SELECT ${v.restaurantId}, recipe.id, ingredient.inventory_item_id, ingredient.quantity_per_unit
         FROM recipe
+        CROSS JOIN (SELECT count(*) FROM removed) AS cleanup
         CROSS JOIN jsonb_to_recordset(${ingredientsJson}::jsonb)
           AS ingredient(inventory_item_id UUID, quantity_per_unit NUMERIC)
         RETURNING id
