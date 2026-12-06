@@ -123,3 +123,18 @@ En el Centro de supervisión, cualquier miembro autorizado del restaurante puede
 El informe solicita situación general, prioridades, siguiente revisión recomendada y datos faltantes. LUCY recibe únicamente las alertas abiertas que la API autoriza para el rol del solicitante; para personal, las alertas de caja y cuentas por pagar quedan excluidas en el servidor. El resultado se presenta como análisis, no como acción realizada. Si el motor de IA no está configurado o falla, la interfaz muestra el error sin simular una respuesta.
 
 El botón permite pedir un nuevo análisis. No se cambian estados de alertas ni se realizan pagos, compras o notificaciones externas.
+
+
+## Historial de recomendaciones y decisiones
+
+El endpoint `api/decision-history.js` reutiliza `activity_log` para conservar recomendaciones generadas por agentes y decisiones del propietario o encargado. Cada registro queda asociado al restaurante y al usuario que tomó la decisión. La consulta y el registro están restringidos a los roles `owner` y `manager`; el personal no puede leer el historial.
+
+- `recommendation.generated` conserva el agente, la tarea y un resumen limitado de la recomendación. No representa una acción ejecutada.
+- `decision.accepted` indica que el responsable acepta la recomendación para gestionarla; no activa automatizaciones ni modifica datos operativos.
+- `decision.rejected` deja constancia del rechazo.
+- `decision.result_recorded` almacena el resultado que el responsable escribe manualmente. ORVIA no lo verifica automáticamente.
+- Cuando se registra una decisión desde una recomendación de la lista, la API comprueba que el evento de origen pertenezca al mismo restaurante.
+
+El panel se muestra en el Centro de supervisión. La interfaz distingue recomendaciones, decisiones y resultados anotados. Las pruebas de límites comprueban que el personal no puede consultar el historial, que los registros se insertan con el identificador del restaurante autorizado y que guardar una decisión no inicia ninguna acción. La nueva API se incluye en la comprobación de sintaxis.
+
+Esta entrega aún requiere ejecución de la suite completa y validación visual en un Preview aislado. No se han aplicado migraciones, no se ha conectado información real de Los Originales y no se ha habilitado ejecución autónoma de decisiones.
