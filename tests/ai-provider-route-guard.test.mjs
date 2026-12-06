@@ -14,7 +14,7 @@ for (const route of routes) {
     assert.notEqual(handlerStart, -1, "route handler must exist");
 
     const handler = source.slice(handlerStart);
-    const guard = handler.indexOf("AI_COST_RESERVATION_NOT_CONNECTED");
+    const guard = handler.indexOf('code: "AI_COST_RESERVATION_NOT_CONNECTED"');
     const denial = handler.lastIndexOf("return json(res, 503", guard);
     const providerInvocation = handler.indexOf(route.invocation);
     const gatewayAuth = Math.min(
