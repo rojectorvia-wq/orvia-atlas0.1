@@ -461,7 +461,8 @@
       ]);
       const totals=financeData.totals||{};
       const closings=closingData.closings||[];
-      const today=new Date().toLocaleDateString("en-CA",{timeZone:"America/Bogota"});
+      const todayParts=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Bogota",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+      const today=todayParts.filter(part=>["year","month","day"].includes(part.type)).map(part=>part.value).join("-");
       const todayClosing=closings.find(item=>String(item.closingDate).slice(0,10)===today);
       const fmt=value=>money(Number(value)||0);
       root.innerHTML=
