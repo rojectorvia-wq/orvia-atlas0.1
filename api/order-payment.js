@@ -63,10 +63,12 @@ export default async function handler(req, res) {
       "ORVIA_RECIPE_MISSING", "ORVIA_ORDER_LINES_TOTAL_MISMATCH"
     ]);
     const notFound = code === "ORVIA_ORDER_NOT_FOUND" || code === "ORVIA_RESTAURANT_NOT_FOUND";
+    const forbidden = code === "ORVIA_PAYMENT_FORBIDDEN";
     const invalid = code === "ORVIA_INVALID_PAYMENT" || code === "ORVIA_INVALID_IDEMPOTENCY_KEY"
       || code === "ORVIA_INVALID_PAYMENT_REFERENCE";
-    return json(res, missingDb ? 503 : conflicts.has(code) ? 409 : notFound ? 404 : invalid ? 400 : 500, {
+    return json(res, missingDb ? 503 : forbidden ? 403 : conflicts.has(code) ? 409 : notFound ? 404 : invalid ? 400 : 500, {
       error: missingDb ? "La base de datos aún no está conectada."
+        : forbidden ? "Tu permiso para confirmar pagos ya no está vigente."
         : code === "ORVIA_IDEMPOTENCY_CONFLICT" ? "La clave de operación ya se usó con datos diferentes."
         : code === "ORVIA_PAYMENT_EXCEEDS_BALANCE" ? "El importe supera el saldo pendiente del pedido."
         : code === "ORVIA_CASH_ALREADY_CLOSED" ? "La caja de hoy ya fue cerrada."
