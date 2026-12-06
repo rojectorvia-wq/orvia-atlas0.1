@@ -38,8 +38,10 @@ export default async function handler(req, res) {
           FROM financial_transactions WHERE restaurant_id = ${restaurantId}
           ORDER BY occurred_at DESC LIMIT 200`,
         sql`SELECT
-          COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'income' AND occurred_at >= date_trunc('day', now())), 0)::bigint AS "todayIncomeCop",
-          COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'expense' AND occurred_at >= date_trunc('day', now())), 0)::bigint AS "todayExpenseCop",
+          COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'income'
+            AND (occurred_at AT TIME ZONE 'America/Bogota')::date = (now() AT TIME ZONE 'America/Bogota')::date), 0)::bigint AS "todayIncomeCop",
+          COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'expense'
+            AND (occurred_at AT TIME ZONE 'America/Bogota')::date = (now() AT TIME ZONE 'America/Bogota')::date), 0)::bigint AS "todayExpenseCop",
           COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'income'), 0)::bigint AS "allIncomeCop",
           COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'expense'), 0)::bigint AS "allExpenseCop"
           FROM financial_transactions WHERE restaurant_id = ${restaurantId}`
