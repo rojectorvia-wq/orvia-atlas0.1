@@ -26,7 +26,7 @@ BEGIN
     VALUES (r,'Pan flujo','unidad',10) RETURNING id INTO stock_id;
   INSERT INTO orders(restaurant_id,customer,items,amount_cop,created_by)
     VALUES (r,'Cliente flujo','2 hamburguesas',15000,'test') RETURNING id INTO v_order_id;
-  INSERT INTO order_lines(restaurant_id,v_order_id,menu_item_id,item_name_snapshot,quantity,unit_price_cop,line_total_cop)
+  INSERT INTO order_lines(restaurant_id,order_id,menu_item_id,item_name_snapshot,quantity,unit_price_cop,line_total_cop)
     VALUES (r,v_order_id,menu_id,'Hamburguesa flujo',2,7500,15000);
   INSERT INTO recipes(restaurant_id,menu_item_id)
     VALUES (r,menu_id) RETURNING id INTO recipe_id;
@@ -49,9 +49,9 @@ BEGIN
 
   result := orvia_capture_order_payment(r,v_order_id,'payment-flow-0002','transferencia',10000,'','test-owner');
   IF result->>'replayed' <> 'true' THEN RAISE EXCEPTION 'FAIL: retry was not idempotent'; END IF;
-  SELECT count(*) INTO count_payments FROM order_payments WHERE restaurant_id=r AND v_order_id=v_order_id;
-  SELECT count(*) INTO count_finance FROM financial_transactions WHERE restaurant_id=r AND related_v_order_id=v_order_id;
-  SELECT count(*) INTO count_movements FROM inventory_movements WHERE restaurant_id=r AND source_v_order_id=v_order_id;
+  SELECT count(*) INTO count_payments FROM order_payments WHERE restaurant_id=r AND order_id=v_order_id;
+  SELECT count(*) INTO count_finance FROM financial_transactions WHERE restaurant_id=r AND related_order_id=v_order_id;
+  SELECT count(*) INTO count_movements FROM inventory_movements WHERE restaurant_id=r AND source_order_id=v_order_id;
   IF count_payments <> 2 OR count_finance <> 2 OR count_movements <> 1 THEN
     RAISE EXCEPTION 'FAIL: retry duplicated side effects (payments %, finance %, movements %)', count_payments, count_finance, count_movements;
   END IF;
@@ -63,7 +63,7 @@ BEGIN
     VALUES (r,'Insumo limitado','unidad',1) RETURNING id INTO low_stock;
   INSERT INTO orders(restaurant_id,customer,items,amount_cop,created_by)
     VALUES (r,'Cliente sin stock','2 productos',8000,'test') RETURNING id INTO low_order;
-  INSERT INTO order_lines(restaurant_id,v_order_id,menu_item_id,item_name_snapshot,quantity,unit_price_cop,line_total_cop)
+  INSERT INTO order_lines(restaurant_id,order_id,menu_item_id,item_name_snapshot,quantity,unit_price_cop,line_total_cop)
     VALUES (r,low_order,low_menu,'Producto sin stock',2,4000,8000);
   INSERT INTO recipes(restaurant_id,menu_item_id)
     VALUES (r,low_menu) RETURNING id INTO low_recipe;
@@ -79,8 +79,8 @@ BEGIN
   IF NOT failed THEN RAISE EXCEPTION 'FAIL: insufficient stock was not rejected'; END IF;
   SELECT payment_status INTO current_status FROM orders WHERE restaurant_id=r AND id=low_order;
   SELECT quantity INTO current_qty FROM inventory_items WHERE restaurant_id=r AND id=low_stock;
-  SELECT count(*) INTO count_payments FROM order_payments WHERE restaurant_id=r AND v_order_id=low_order;
-  SELECT count(*) INTO count_finance FROM financial_transactions WHERE restaurant_id=r AND related_v_order_id=low_order;
+  SELECT count(*) INTO count_payments FROM order_payments WHERE restaurant_id=r AND order_id=low_order;
+  SELECT count(*) INTO count_finance FROM financial_transactions WHERE restaurant_id=r AND related_order_id=low_order;
   IF current_status <> 'pending' OR current_qty <> 1 OR count_payments <> 0 OR count_finance <> 0 THEN
     RAISE EXCEPTION 'FAIL: failed payment left partial writes (status %, stock %, payments %, finance %)',
       current_status,current_qty,count_payments,count_finance;
