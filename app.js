@@ -634,9 +634,58 @@
     const expenses=financeExpenses.reduce((s,e)=>s+e.amount,0);
     $("#module-finance").innerHTML='<div class="notice"><span>ⓘ</span><p><b>ORVIA FINANCE · COP.</b> Cifras de ejemplo calculadas con los pedidos ficticios y gastos ilustrativos. No representa una cuenta bancaria ni dinero real.</p></div><div class="stats-grid">'+moduleCard("INGRESOS REGISTRADOS",money(income),"Pedidos entregados")+moduleCard("EGRESOS DE EJEMPLO",money(expenses),"Gastos ficticios")+moduleCard("RESULTADO ESTIMADO",money(income-expenses),"Ingresos menos gastos")+moduleCard("MOVIMIENTOS",state.orders.length+financeExpenses.length,"Ventas y gastos de muestra")+'</div><section class="panel"><div class="panel-heading"><div><h3>Movimientos financieros</h3><p>Registro ilustrativo en pesos colombianos</p></div></div><div class="order-table-wrap"><table class="order-table"><thead><tr><th>CONCEPTO</th><th>TIPO</th><th>VALOR</th></tr></thead><tbody>'+state.orders.filter(o=>o.status==="Entregado").map(o=>'<tr><td>Venta '+escapeHtml(o.id)+'</td><td>Ingreso</td><td>'+money(o.amount)+'</td></tr>').join("")+financeExpenses.map(e=>'<tr><td>'+e.name+'</td><td>Egreso</td><td>− '+money(e.amount)+'</td></tr>').join("")+'</tbody></table></div></section>';
   }
-  function renderInventory(){
-    $("#module-inventory").innerHTML='<div class="notice"><span>ⓘ</span><p>Existencias ficticias para mostrar alertas de JOTE. No se envían compras ni pedidos a proveedores.</p></div><section class="panel"><div class="panel-heading"><div><h3>Existencias del restaurante</h3><p>Alerta cuando el nivel llega al mínimo</p></div><button class="button primary" id="inventory-restock">Simular reposición</button></div><div class="order-table-wrap"><table class="order-table"><thead><tr><th>PRODUCTO</th><th>EXISTENCIA</th><th>MÍNIMO</th><th>ESTADO</th></tr></thead><tbody>'+inventoryItems.map((x,i)=>'<tr><td>'+x.name+'</td><td>'+x.qty+' '+x.unit+'</td><td>'+x.min+' '+x.unit+'</td><td>'+(x.qty<=x.min?'<span class="status prep">Reponer</span>':'<span class="status done">Disponible</span>')+'</td></tr>').join("")+'</tbody></table></div></section>';
-    $("#inventory-restock").addEventListener("click",()=>{inventoryItems.forEach(x=>{if(x.qty<=x.min)x.qty+=x.min*2;});record("JOTE · Reposición simulada","Se actualizaron existencias ficticias del inventario.");renderInventory();pulseAgent("jote","Revisó niveles y simuló reposición");notify("Reposición de demostración completada.");});
+  async function renderInventory(){
+    const root=$("#module-inventory");
+    if(DEMO_MODE){
+      root.innerHTML='<div class="notice"><span>ⓘ</span><p>Inventario de demostración: estos datos son ficticios y no afectan a Los Originales.</p></div><section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para consultar o modificar existencias reales.</div></section>';
+      return;
+    }
+    if(!activeRestaurantId || !clerkInstance){
+      root.innerHTML='<section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para gestionar el inventario.</div></section>';return;
+    }
+    root.innerHTML='<section class="panel"><div class="empty">Consultando existencias y movimientos…</div></section>';
+    try{
+      const data=await restaurantApi("/api/inventory?restaurantId="+encodeURIComponent(activeRestaurantId));
+      const items=Array.isArray(data.items)?data.items:[];
+      inventoryLive=items;
+      const canManage=["owner","manager"].includes(activeRestaurantRole);
+      const low=items.filter(item=>item.isActive && item.lowStock);
+      const fmtQty=(value)=>Number(value).toLocaleString("es-CO",{maximumFractionDigits:3});
+      root.innerHTML=
+        '<div class="notice"><span>ⓘ</span><p><b>Inventario conectado.</b> Las compras aumentan existencias; el consumo y las mermas las reducen. Cada movimiento queda auditado. No se generan órdenes a proveedores automáticamente.</p></div>'+
+        '<div class="stats-grid">'+moduleCard("INSUMOS REGISTRADOS",items.length,"En este restaurante")+moduleCard("STOCK BAJO",low.length,"En o por debajo del mínimo")+moduleCard("INSUMOS ACTIVOS",items.filter(x=>x.isActive).length,"Disponibles para recetas")+'</div>'+
+        (canManage?'<section class="panel"><div class="panel-heading"><div><h3>Registrar insumo</h3><p>Define unidad, mínimo y saldo inicial.</p></div></div><form id="inventory-create-form" class="module-form"><label>Nombre<input name="name" required minlength="2" maxlength="100" placeholder="Carne de res"></label><label>Unidad<select name="unit"><option value="unidad">Unidad</option><option value="g">Gramos</option><option value="kg">Kilogramos</option><option value="ml">Mililitros</option><option value="l">Litros</option><option value="porcion">Porción</option></select></label><label>Stock inicial<input name="openingQuantity" type="number" min="0" step="0.001" value="0" required></label><label>Stock mínimo<input name="minimumQuantity" type="number" min="0" step="0.001" value="0" required></label><label>Costo unitario (COP)<input name="unitCostCop" type="number" min="0" step="1" value="0" required></label><button class="button primary" type="submit">Guardar insumo</button></form></section>':'')+
+        '<section class="panel"><div class="panel-heading"><div><h3>Existencias</h3><p>'+low.length+' insumos requieren revisión de reposición.</p></div><button class="button subtle" id="inventory-refresh">Actualizar</button></div>'+
+        (items.length?'<div class="menu-admin-list">'+items.map(item=>'<article class="menu-admin-row"><div class="menu-admin-main"><b>'+escapeHtml(item.name)+'</b><small>'+fmtQty(item.quantity)+' '+escapeHtml(item.unit)+' · mínimo '+fmtQty(item.minimumQuantity)+' '+escapeHtml(item.unit)+'</small><strong>'+(item.unitCostCop==null?'Costo reservado':money(Number(item.unitCostCop))+' por '+escapeHtml(item.unit))+'</strong></div><span class="status '+(!item.isActive?'':item.lowStock?'prep':'done')+'">'+(!item.isActive?'Inactivo':item.lowStock?'Stock bajo':'Disponible')+'</span>'+(canManage&&item.isActive?'<button class="button subtle" type="button" data-stock-item="'+escapeHtml(item.id)+'">Registrar movimiento</button>':'')+'</article>').join("")+'</div>':'<div class="empty">Aún no hay insumos registrados. Agrega el primero arriba.</div>')+'</section>'+
+        '<section class="panel" id="inventory-movement-editor"><div class="panel-heading"><div><h3>Movimientos de inventario</h3><p>Registra compras, consumo operativo o mermas.</p></div></div><div class="empty">'+(canManage?'Selecciona “Registrar movimiento” junto a un insumo.':'El personal puede consultar existencias; solo propietario o encargado registra movimientos.')+'</div></section>';
+      $("#inventory-refresh").addEventListener("click",renderInventory);
+      $("#inventory-create-form")?.addEventListener("submit",async event=>{
+        event.preventDefault();
+        const form=new FormData(event.currentTarget);
+        const payload={restaurantId:activeRestaurantId,name:String(form.get("name")).trim(),unit:String(form.get("unit")),openingQuantity:Number(form.get("openingQuantity")),minimumQuantity:Number(form.get("minimumQuantity")),unitCostCop:Number(form.get("unitCostCop"))};
+        if(!Number.isFinite(payload.openingQuantity)||payload.openingQuantity<0||!Number.isFinite(payload.minimumQuantity)||payload.minimumQuantity<0||!Number.isSafeInteger(payload.unitCostCop)||payload.unitCostCop<0){notify("Revisa las cantidades y el costo.");return;}
+        try{await restaurantApi("/api/inventory",{method:"POST",body:JSON.stringify(payload)});notify("Insumo registrado.");await renderInventory();}
+        catch(error){notify(error.message||"No se pudo guardar el insumo.");}
+      });
+      root.querySelectorAll("[data-stock-item]").forEach(button=>button.addEventListener("click",()=>{
+        const item=items.find(x=>x.id===button.dataset.stockItem);if(!item)return;
+        const editor=$("#inventory-movement-editor");
+        editor.innerHTML='<div class="panel-heading"><div><h3>Movimiento · '+escapeHtml(item.name)+'</h3><p>Disponible: '+fmtQty(item.quantity)+' '+escapeHtml(item.unit)+'</p></div></div><form id="inventory-movement-form" class="module-form"><label>Tipo<select name="movementType"><option value="purchase">Compra / entrada</option><option value="consumption">Consumo / salida</option><option value="waste">Merma</option></select></label><label>Cantidad<input name="quantity" type="number" min="0.001" step="0.001" max="1000000000" required></label><label>Costo unitario (COP, opcional)<input name="unitCostCop" type="number" min="0" step="1"></label><label>Nota<input name="note" maxlength="500" placeholder="Factura, motivo o referencia"></label><button class="button primary" type="submit">Guardar movimiento</button></form>';
+        $("#inventory-movement-form").addEventListener("submit",async event=>{
+          event.preventDefault();const form=new FormData(event.currentTarget);
+          const quantity=Number(form.get("quantity")),movementType=String(form.get("movementType")),rawCost=String(form.get("unitCostCop")||"");
+          if(!Number.isFinite(quantity)||quantity<=0){notify("La cantidad debe ser mayor que cero.");return;}
+          const payload={restaurantId:activeRestaurantId,itemId:item.id,movementType,quantity,note:String(form.get("note")||"").trim()};
+          if(rawCost!==""){payload.unitCostCop=Number(rawCost);if(!Number.isSafeInteger(payload.unitCostCop)||payload.unitCostCop<0){notify("El costo debe ser un valor entero en COP.");return;}}
+          try{await restaurantApi("/api/inventory-movements",{method:"POST",body:JSON.stringify(payload)});notify("Movimiento registrado y auditado.");await renderInventory();}
+          catch(error){notify(error.message||"No se pudo registrar el movimiento.");}
+        });
+        editor.scrollIntoView({behavior:"smooth",block:"center"});
+      }));
+    }catch(error){
+      root.innerHTML='<section class="panel"><div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudo consultar el inventario.")+'</div><button class="button subtle" id="inventory-retry">Reintentar</button></section>';
+      $("#inventory-retry").addEventListener("click",renderInventory);
+    }
   }
   async function renderOperationalAlerts(){
     const root=$("#module-alerts");
