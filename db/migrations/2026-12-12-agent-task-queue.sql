@@ -9,7 +9,7 @@ ALTER TABLE agent_tasks
   ADD COLUMN IF NOT EXISTS finished_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
 
-DO $
+DO $orvia$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agent_tasks_attempt_count_check' AND conrelid = 'agent_tasks'::regclass) THEN
     ALTER TABLE agent_tasks ADD CONSTRAINT agent_tasks_attempt_count_check CHECK (attempt_count >= 0);
@@ -24,7 +24,7 @@ BEGIN
     );
   END IF;
 END;
-$;
+$orvia$;
 
 CREATE INDEX IF NOT EXISTS agent_tasks_queue_ready_idx
   ON agent_tasks (available_at, created_at)
