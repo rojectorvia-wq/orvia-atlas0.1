@@ -21,9 +21,9 @@ Definir un sistema de alertas común para los restaurantes conectados a ORVIA. L
 | INVENTORY_LOW | JOTE / inventario | warning | Cantidad disponible menor o igual al mínimo configurado |
 | INVENTORY_ZERO | JOTE / inventario | critical | Cantidad disponible igual a cero para un insumo activo |
 | CASH_VARIANCE | LUZ / cierre de caja | warning | Diferencia entre efectivo contado y esperado distinta de cero |
-| CASH_CLOSE_MISSING | DARI / cierres | info | No existe cierre para una jornada que el propietario marcó como finalizada |
-| MENU_INACTIVE | LUCY / menú | info | Producto desactivado; nunca inferir que está agotado sin dato de inventario asociado |
-| DATA_SOURCE_UNAVAILABLE | Supervisión / salud | warning | Una tabla o consulta necesaria no está disponible |
+| CASH_CLOSE_MISSING | DARI / cierres | info | Reservada para una etapa posterior; todavía no se evalúa automáticamente |
+| MENU_INACTIVE | LUCY / menú | info | Regla futura; la migración actual aún no admite esta clave |
+| DATA_SOURCE_UNAVAILABLE | Supervisión / salud | warning | Clave prevista; todavía no se genera automáticamente |
 
 La severidad es una clasificación operativa, no una decisión automática. El propietario puede revisar y resolver alertas; el sistema no debe ocultar una alerta crítica por una alerta informativa.
 
@@ -32,9 +32,9 @@ La severidad es una clasificación operativa, no una decisión automática. El p
 - `open`: alerta nueva o todavía vigente.
 - `acknowledged`: un usuario autorizado confirmó que la vio.
 - `resolved`: la condición dejó de cumplirse o un usuario autorizado registró una resolución.
-- `reopened`: la misma condición reapareció después de resolverse.
+- `reopened`: concepto de negocio para una condición que reaparece; no es un estado persistido por la implementación actual.
 
-Una alerta resuelta que reaparece debe conservar el historial y generar una nueva ocurrencia, no borrar el evento anterior.
+**Límite actual:** la tabla usa una clave única por restaurante y condición. Si una condición resuelta reaparece, el evaluador vuelve a abrir el mismo registro y actualiza sus marcas de tiempo; no crea una ocurrencia histórica independiente. La auditoría de cambios manuales queda en `activity_log`, pero no reemplaza un historial completo de ocurrencias. Antes de producción debe añadirse una tabla de ocurrencias/eventos y pruebas de conservación histórica.
 
 ## Contrato de datos propuesto
 
@@ -97,6 +97,10 @@ El panel web incorpora el módulo **Alertas** dentro de la navegación del resta
 La API vuelve a comprobar la pertenencia al restaurante en cada solicitud. Solo los roles `owner` y `manager` pueden evaluar, reconocer o resolver alertas; la interfaz no sustituye esa autorización del servidor. Los agentes LUCY y DARI reciben contexto de alertas no resueltas en modo de solo lectura.
 
 La maqueta de demostración no consulta esta API ni presenta sus datos ficticios como alertas reales.
+
+## Alcance realmente implementado
+
+La migración actual admite las claves `INVENTORY_LOW`, `INVENTORY_ZERO`, `CASH_VARIANCE`, `CASH_CLOSE_MISSING` y `DATA_SOURCE_UNAVAILABLE`. Sin embargo, el evaluador de `POST /api/alerts` solo genera las tres primeras reglas de inventario y caja descritas en el código; `CASH_CLOSE_MISSING` y `DATA_SOURCE_UNAVAILABLE` están reservadas. `MENU_INACTIVE` aparece como idea futura y no está permitida por la restricción `rule_key` de la migración. No debe presentarse ninguna de estas reglas futuras como una función activa.
 
 ## Estado de despliegue
 
