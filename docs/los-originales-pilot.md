@@ -9,7 +9,7 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 - Se creó una rama de trabajo separada: `feat/los-originales-pilot-foundation`.
 - Se añadió una migración SQL aditiva para menú, inventario, movimientos de inventario y movimientos financieros.
 - La migración NO se ha ejecutado en Neon ni se ha desplegado.
-- Se añadieron APIs de menú, inventario, movimientos de inventario y finanzas; siguen pendientes las pruebas de integración con Neon Preview.
+- Se añadieron APIs de menú, recetas, inventario, movimientos de inventario, pedidos estructurados y pagos; las pruebas automatizadas usan PostgreSQL desechable. Sigue pendiente la validación en una rama Neon Preview aislada.
 - JOTE y LUZ reciben contexto operativo de solo lectura desde las tablas de su restaurante cuando la migración esté instalada.
 - LUCY incorpora un resumen acotado del restaurante: estados agregados de pedidos, menú activo, existencias, totales financieros del día y último cierre de caja. Se excluyen nombres de clientes y texto libre de pedidos; las tablas nuevas se marcan como no disponibles hasta que exista su migración.
 - Los agentes continúan en modo de análisis; no se les habilitó modificar existencias, registrar dinero ni contactar clientes.
@@ -35,6 +35,7 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 ## APIs añadidas
 
 - `api/menu.js`: lectura del menú y creación/edición de productos, con permisos owner/manager y auditoría.
+- `api/recipes.js`: configuración y consulta de recetas por producto; valida que los ingredientes estén activos y pertenezcan al mismo restaurante. El reemplazo de ingredientes y su auditoría se ejecutan en una sola sentencia.
 - `api/inventory.js`: lectura, creación y edición de insumos; la edición y su auditoría son atómicas.
 - `api/inventory-movements.js`: registra compras, consumos y mermas, actualiza existencias y audita el movimiento.
 - `api/finance.js`: lectura de movimientos y totales, además de creación de ingresos/egresos para owner/manager.
@@ -70,9 +71,9 @@ Antes de habilitar el piloto:
 
 ## Próxima secuencia de desarrollo
 
-1. API de lectura y gestión del menú.
-2. Completar pruebas específicas de APIs y ejecutar la migración en Neon Preview aislado.
-3. Completar y validar el cierre diario de caja, incluida la conciliación de efectivo inicial, efectivo esperado y efectivo contado.
-4. Integrar la interfaz del menú, inventario y finanzas.
+1. Terminar pruebas de integración y concurrencia de pedidos, pagos, recetas y cierre de caja.
+2. Resolver el bloqueo de Vercel Preview y preparar una rama Neon aislada con credenciales exclusivas de Preview.
+3. Aplicar las migraciones únicamente en esa rama aislada y validar salud, permisos y copias de seguridad.
+4. Integrar la interfaz del menú, recetas, inventario, pedidos y finanzas con una sesión real de propietario.
 5. Probar el flujo completo con datos ficticios de Los Originales.
-6. Habilitar gradualmente el uso real después de revisar permisos, privacidad, copias de seguridad y pruebas.
+6. Habilitar gradualmente el uso real solo después de la revisión del propietario y de superar las pruebas.
