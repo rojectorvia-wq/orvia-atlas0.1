@@ -20,6 +20,11 @@ async function sql(strings, ...values) {
     return [{ id: "order-a", restaurant_id: values[0] }];
   }
   if (statement.includes("FROM financial_transactions")) return [];
+  if (statement.includes("FROM inventory_items")) {
+    return [{ id: "item-a", name: "Pan", quantity: 10, unitCostCop: null }];
+  }
+  if (statement.includes("FROM operational_alerts")) return [];
+  if (statement.includes("FROM cash_closings")) return [];
   throw new Error("UNEXPECTED_TEST_QUERY");
 }
 sql.transaction = async statements => Promise.all(statements.map(statement => statement));
@@ -35,6 +40,10 @@ mock.module("../api/_lib/db.js", {
 
 const { default: ordersHandler } = await import("../api/orders.js");
 const { default: financeHandler } = await import("../api/finance.js");
+const { default: inventoryHandler } = await import("../api/inventory.js");
+const { default: movementHandler } = await import("../api/inventory-movements.js");
+const { default: alertsHandler } = await import("../api/alerts.js");
+const { default: cashCloseHandler } = await import("../api/cash-close.js");
 
 function response() {
   return {
@@ -74,4 +83,76 @@ test("staff cannot read finance and the financial query is never executed", asyn
   await financeHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
   assert.equal(res.statusCode, 403);
   assert.equal(queryLog.some(query => query.statement.includes("FROM financial_transactions")), false);
+});
+
+test("staff inventory read does not expose unit costs", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await inventoryHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
+  assert.equal(res.statusCode, 200);
+  const inventoryQuery = queryLog.find(query => query.statement.includes("FROM inventory_items"));
+  assert.ok(inventoryQuery);
+  assert.ok(inventoryQuery.statement.includes("CASE WHEN ? THEN unit_cost_cop ELSE NULL END"));
+  assert.equal(inventoryQuery.values.includes(false), true);
+});
+
+test("staff cannot create inventory items", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await inventoryHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    name: "Pan", unit: "unidad", openingQuantity: 5
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO inventory_items")), false);
+});
+
+test("staff cannot register inventory movements", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await movementHandler({ method: "POST", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    itemId: "33333333-3333-4333-8333-333333333333",
+    movementType: "purchase", quantity: 2
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("UPDATE inventory_items")), false);
+});
+
+test("staff alert reads are tenant-scoped and exclude cash-closing alerts", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await alertsHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
+  assert.equal(res.statusCode, 200);
+  const alertQuery = queryLog.find(query => query.statement.includes("FROM operational_alerts"));
+  assert.ok(alertQuery);
+  assert.ok(alertQuery.statement.includes("restaurant_id = ?"));
+  assert.ok(alertQuery.statement.includes("entity_type <> 'cash_closing'"));
+  assert.ok(alertQuery.values.includes("11111111-1111-4111-8111-111111111111"));
+});
+
+test("staff cannot change operational alerts", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await alertsHandler({ method: "PATCH", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    alertId: "33333333-3333-4333-8333-333333333333",
+    action: "resolve"
+  } }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("UPDATE operational_alerts")), false);
+});
+
+test("staff cannot read cash closings", async () => {
+  activeUserId = "staff-a";
+  queryLog.length = 0;
+  const res = response();
+  await cashCloseHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(queryLog.some(query => query.statement.includes("FROM cash_closings")), false);
 });
