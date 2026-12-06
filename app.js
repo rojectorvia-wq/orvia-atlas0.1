@@ -112,6 +112,7 @@
     if (name === "orders") renderOrders();
     if (name === "menu") renderMenuManagement();
     if (name === "pos") renderPointOfSale();
+    if (name === "cash") renderCashManagement();
   }
   function openOrderDialog() { $("#order-dialog").showModal(); }
   function closeOrderDialog() { $("#order-dialog").close(); }
@@ -391,11 +392,11 @@
 
   // ORVIA 0.2 — Nébula: módulos ampliados de demostración.
   const extraModules = [
-    ["pos","Punto de venta","＄"],["menu","Menú y recetas","☷"],["finance","Finanzas","◈"],["inventory","Inventario","▦"],["alerts","Alertas","!"],["marketing","Marketing","✦"],
+    ["pos","Punto de venta","＄"],["cash","Caja y cierre","▣"],["menu","Menú y recetas","☷"],["finance","Finanzas","◈"],["inventory","Inventario","▦"],["alerts","Alertas","!"],["marketing","Marketing","✦"],
     ["customers","Clientes","♙"],["purchases","Compras","⇄"],["staff","Personal","♧"],
     ["restaurant","Restaurante","⌂"],["analytics","Analítica","⌁"],["settings","Configuración","⚙"]
   ];
-  const moduleNames = {pos:"Punto de venta",menu:"Menú y recetas",finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Compras",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
+  const moduleNames = {pos:"Punto de venta",cash:"Caja y cierre",menu:"Menú y recetas",finance:"Finanzas",inventory:"Inventario",alerts:"Alertas",marketing:"Marketing",customers:"Clientes",purchases:"Compras",staff:"Personal",restaurant:"Restaurante",analytics:"Analítica",settings:"Configuración"};
   const nav = $(".nav");
   const main = $(".main");
   extraModules.forEach(([id,label,icon])=>{
@@ -440,6 +441,54 @@
     const data=await response.json();
     if(!response.ok) throw new Error(data.error || "No se pudo completar la operación.");
     return data;
+  }
+  async function renderCashManagement(){
+    const root=$("#module-cash");
+    if(DEMO_MODE){
+      root.innerHTML='<div class="notice"><span>ⓘ</span><p>La caja de la demostración usa datos ficticios y no registra cierres reales.</p></div><section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para consultar la caja real.</div></section>';return;
+    }
+    if(!activeRestaurantId || !clerkInstance){
+      root.innerHTML='<section class="panel"><div class="empty">Inicia sesión y conecta un restaurante para gestionar la caja.</div></section>';return;
+    }
+    if(!["owner","manager"].includes(activeRestaurantRole)){
+      root.innerHTML='<section class="panel"><div class="empty">Los datos financieros y los cierres de caja son visibles solo para el propietario o encargado.</div></section>';return;
+    }
+    root.innerHTML='<section class="panel"><div class="empty">Consultando movimientos y cierres…</div></section>';
+    try{
+      const [financeData,closingData]=await Promise.all([
+        restaurantApi("/api/finance?restaurantId="+encodeURIComponent(activeRestaurantId)),
+        restaurantApi("/api/cash-close?restaurantId="+encodeURIComponent(activeRestaurantId))
+      ]);
+      const totals=financeData.totals||{};
+      const closings=closingData.closings||[];
+      const today=new Date().toLocaleDateString("en-CA",{timeZone:"America/Bogota"});
+      const todayClosing=closings.find(item=>String(item.closingDate).slice(0,10)===today);
+      const fmt=value=>money(Number(value)||0);
+      root.innerHTML=
+        '<div class="notice"><span>ⓘ</span><p><b>Control de caja · hora Colombia.</b> Los ingresos y egresos se agrupan por fecha local. Un cierre registrado bloquea nuevos movimientos retroactivos de esa jornada.</p></div>'+
+        '<div class="stats-grid">'+moduleCard("INGRESOS DE HOY",fmt(totals.todayIncomeCop),"Todos los medios de pago")+moduleCard("EGRESOS DE HOY",fmt(totals.todayExpenseCop),"Todos los medios de pago")+moduleCard("RESULTADO DEL DÍA",fmt(Number(totals.todayIncomeCop||0)-Number(totals.todayExpenseCop||0)),"Ingresos menos egresos")+moduleCard("CIERRES REGISTRADOS",closings.length,"Historial reciente")+'</div>'+
+        (todayClosing?'<section class="panel"><div class="panel-heading"><div><h3>Caja de hoy cerrada</h3><p>'+escapeHtml(today)+'</p></div><span class="status done">Cerrada</span></div><div class="stats-grid">'+moduleCard("EFECTIVO ESPERADO",fmt(todayClosing.expectedCashCop),"Según movimientos")+moduleCard("EFECTIVO CONTADO",fmt(todayClosing.countedCashCop),"Conteo registrado")+moduleCard("DIFERENCIA",fmt(todayClosing.cashDifferenceCop),"Contado menos esperado")+'</div><p class="muted small">No se puede volver a cerrar esta fecha ni añadir movimientos retroactivos.</p></section>':
+        '<section class="panel"><div class="panel-heading"><div><h3>Cerrar caja de hoy</h3><p>Registra el efectivo inicial y el dinero contado al terminar el turno.</p></div></div><form id="cash-close-form" class="module-form"><label>Efectivo inicial (COP)<input name="openingCashCop" type="number" min="0" step="1" value="0" required></label><label>Efectivo contado (COP)<input name="countedCashCop" type="number" min="0" step="1" required></label><label>Notas (opcional)<input name="notes" maxlength="500" placeholder="Observaciones del cierre"></label><button class="button primary" type="submit">Calcular y cerrar caja</button></form><p class="muted small">El servidor calcula el efectivo esperado con ingresos y egresos en efectivo. El cierre es irreversible desde esta pantalla.</p></section>')+
+        '<section class="panel"><div class="panel-heading"><div><h3>Historial de cierres</h3><p>Últimos cierres del restaurante</p></div><button class="button subtle" id="cash-refresh">Actualizar</button></div>'+
+        (closings.length?'<div class="menu-admin-list">'+closings.map(item=>'<article class="menu-admin-row"><div class="menu-admin-main"><b>'+escapeHtml(String(item.closingDate).slice(0,10))+'</b><small>Esperado: '+fmt(item.expectedCashCop)+' · Contado: '+fmt(item.countedCashCop)+'</small><strong>Diferencia: '+fmt(item.cashDifferenceCop)+'</strong></div><span class="status '+(Number(item.cashDifferenceCop)===0?"done":"prep")+'">'+(Number(item.cashDifferenceCop)===0?"Cuadrada":"Revisar")+'</span></article>').join("")+'</div>':'<div class="empty">Todavía no hay cierres registrados.</div>')+'</section>';
+      $("#cash-refresh").addEventListener("click",renderCashManagement);
+      $("#cash-close-form")?.addEventListener("submit",async event=>{
+        event.preventDefault();
+        const form=new FormData(event.currentTarget);
+        const openingCashCop=Number(form.get("openingCashCop")),countedCashCop=Number(form.get("countedCashCop"));
+        if(!Number.isSafeInteger(openingCashCop)||openingCashCop<0||!Number.isSafeInteger(countedCashCop)||countedCashCop<0){notify("Introduce valores enteros válidos en COP.");return;}
+        if(!window.confirm("El cierre de caja de hoy no se puede revertir. ¿Confirmas el efectivo contado de "+fmt(countedCashCop)+"?"))return;
+        try{
+          const result=await restaurantApi("/api/cash-close",{method:"POST",body:JSON.stringify({restaurantId:activeRestaurantId,openingCashCop,countedCashCop,notes:String(form.get("notes")||"").trim()})});
+          const closing=result.closing;
+          notify("Caja cerrada. Diferencia: "+fmt(closing.cashDifferenceCop)+".");
+          await renderCashManagement();
+        }catch(error){notify(error.message||"No se pudo cerrar la caja.");}
+      });
+    }catch(error){
+      root.innerHTML='<section class="panel"><div class="auth-error" role="alert">'+escapeHtml(error.message||"No se pudo consultar la caja.")+'</div><button class="button subtle" id="cash-retry">Reintentar</button></section>';
+      $("#cash-retry").addEventListener("click",renderCashManagement);
+    }
   }
   async function renderPointOfSale(){
     const root=$("#module-pos");
