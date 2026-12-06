@@ -6,13 +6,14 @@ Preparar el flujo común para Los Originales y futuros restaurantes: pedido deta
 
 ## Estado
 
-Se añadió una migración aditiva de estructura. **No se ha aplicado a Neon ni a producción.** Todavía no existe una API que ejecute todo el flujo; esta entrega prepara y prueba las restricciones de base de datos.
+Se añadió una migración aditiva de estructura. **No se ha aplicado a Neon ni a producción. La migración de enlace contable también permanece pendiente.** Todavía no existe una API que ejecute todo el flujo; esta entrega prepara y prueba las restricciones de base de datos.
 
 ## Modelo incorporado
 
 - `order_lines`: líneas del pedido con nombre, cantidad, precio y total capturados al vender. El nombre y precio son una fotografía histórica, para que un cambio posterior del menú no reescriba ventas antiguas.
 - `recipes` y `recipe_ingredients`: receta por producto del menú y cantidades necesarias por unidad vendida.
 - `order_payments`: uno o varios pagos por pedido, con método y clave de idempotencia por restaurante.
+- `financial_transactions.order_payment_id`: vínculo único entre un pago capturado y su ingreso contable. La base impide enlazar el mismo pago a dos ingresos o cruzar pagos entre restaurantes.
 - `orders.idempotency_key`: permite que la futura API reconozca reintentos de creación.
 - `inventory_movements.source_order_id`: relaciona consumos con el pedido que los originó. Un índice único impide registrar dos consumos del mismo insumo para el mismo pedido.
 
@@ -33,7 +34,7 @@ Las claves foráneas compuestas impiden enlazar líneas, recetas, pagos o consum
 
 ## Validación automatizada
 
-`tests/order-fulfillment.integration.sql` comprueba en PostgreSQL desechable las relaciones por restaurante y el bloqueo de consumos duplicados. La prueba no sustituye las pruebas HTTP autenticadas ni la validación de concurrencia de la API.
+`tests/order-fulfillment.integration.sql` comprueba en PostgreSQL desechable las relaciones por restaurante y el bloqueo de consumos duplicados. La prueba también verifica que cada pago pueda generar como máximo un ingreso contable y que ese vínculo respete el restaurante. No sustituye las pruebas HTTP autenticadas ni la validación de concurrencia de la API.
 
 ## Siguiente trabajo
 
