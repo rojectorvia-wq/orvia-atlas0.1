@@ -56,7 +56,8 @@ export default async function handler(req, res) {
 
     // La clave queda vinculada al usuario y al restaurante; nunca se acepta un dedupe_key del cliente.
     const dedupeKey = digest(`${user.userId}:analysis:${idempotencyKey}`);
-    const input = { message, requestedRole: access[0].role };
+    const requestFingerprint = digest(`${agentId}\\n${message}`);
+    const input = { message, requestedRole: access[0].role, requestFingerprint };
     const inserted = await sql`INSERT INTO agent_tasks
       (restaurant_id, agent_id, requested_by, task_type, input, status, dedupe_key, max_attempts)
       VALUES (${restaurantId}, ${agentId}, ${user.userId}, 'analysis', ${JSON.stringify(input)}::jsonb, 'queued', ${dedupeKey}, 3)
@@ -66,9 +67,9 @@ export default async function handler(req, res) {
       return json(res, 202, { taskId: inserted[0].id, status: "queued", deduplicated: false, actionsExecuted: false });
     }
 
-    const existing = await sql`SELECT id, status, agent_id AS "agentId" FROM agent_tasks
+    const existing = await sql`SELECT id, status, agent_id AS "agentId", input->>'requestFingerprint' AS "requestFingerprint" FROM agent_tasks
       WHERE restaurant_id = ${restaurantId} AND dedupe_key = ${dedupeKey} LIMIT 1`;
-    if (!existing.length || existing[0].agentId !== agentId) {
+    if (!existing.length || existing[0].agentId !== agentId || existing[0].requestFingerprint !== requestFingerprint) {
       return json(res, 409, { error: "La clave de solicitud ya fue utilizada con otra consulta." });
     }
     return json(res, 202, { taskId: existing[0].id, status: existing[0].status, deduplicated: true, actionsExecuted: false });
