@@ -36,6 +36,8 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 
 - El módulo autenticado `Menú y recetas` consulta menú, inventario y recetas del restaurante seleccionado.
 - Propietarios y encargados pueden crear productos y configurar ingredientes/cantidades por unidad; el personal solo puede consultar.
+- El módulo autenticado `Punto de venta` permite seleccionar productos activos, crear pedidos estructurados con clave de idempotencia y consultar pedidos recientes. El total se calcula en servidor desde el precio vigente del menú.
+- Propietarios y encargados pueden confirmar el pago completo de un pedido; el personal puede registrar pedidos, pero no confirmar pagos. La API transaccional valida saldo, cierre de caja, receta e inventario antes de registrar el pago, el ingreso financiero y el consumo de insumos.
 - La maqueta ficticia conserva sus datos locales y no modifica las tablas reales. La interfaz requiere que Vercel Preview y Neon Preview estén configurados antes de operar.
 
 ## APIs añadidas
@@ -46,6 +48,8 @@ Usar Los Originales como primer restaurante piloto de ORVIA. La integración deb
 - `api/inventory-movements.js`: registra compras, consumos y mermas, actualiza existencias y audita el movimiento.
 - `api/finance.js`: lectura de movimientos y totales, además de creación de ingresos/egresos para owner/manager.
 - `api/cash-close.js`: calcula el efectivo esperado del día en zona horaria America/Bogota, registra el efectivo inicial y contado, calcula diferencias y evita cierres duplicados.
+- `api/orders.js`: crea pedidos estructurados con precios calculados en servidor, evita duplicados mediante idempotencia y comprueba membresía del restaurante.
+- `api/order-payment.js`: permite al propietario o encargado capturar pagos mediante la función transaccional `orvia_capture_order_payment`; registra el pago, ingreso financiero, consumo de receta/inventario y auditoría como una sola operación atómica.
 - `api/agents.js`: JOTE recibe existencias y alertas de bajo stock; LUZ recibe movimientos y totales financieros. Ambos solo analizan y no pueden ejecutar escrituras.
 
 ## Reglas de seguridad
@@ -80,6 +84,6 @@ Antes de habilitar el piloto:
 1. Terminar pruebas de integración y concurrencia de pedidos, pagos, recetas y cierre de caja.
 2. Resolver el bloqueo de Vercel Preview y preparar una rama Neon aislada con credenciales exclusivas de Preview.
 3. Aplicar las migraciones únicamente en esa rama aislada y validar salud, permisos y copias de seguridad.
-4. Integrar la interfaz del menú, recetas, inventario, pedidos y finanzas con una sesión real de propietario.
+4. Validar visualmente y mediante pruebas de navegador el punto de venta, el menú, las recetas y los permisos con una sesión real de propietario y otra de personal.
 5. Probar el flujo completo con datos ficticios de Los Originales.
 6. Habilitar gradualmente el uso real solo después de la revisión del propietario y de superar las pruebas.
