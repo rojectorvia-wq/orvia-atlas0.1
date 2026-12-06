@@ -62,29 +62,40 @@ export default async function handler(req, res) {
       return json(res, 403, { error: "Solo el propietario o un encargado puede registrar movimientos financieros." });
     }
 
-    const closingDate = await sql`SELECT id FROM cash_closings
-      WHERE restaurant_id = ${v.restaurantId}
-        AND closing_date = (COALESCE(${v.occurredAt ?? null}::timestamptz, now()) AT TIME ZONE 'America/Bogota')::date
-      LIMIT 1`;
-    if (closingDate.length) return json(res, 409, { error: "La caja de esa fecha ya fue cerrada. No se pueden agregar movimientos retroactivos." });
-
     const transactionId = randomUUID();
-    const statements = [
-      sql`INSERT INTO financial_transactions
-        (id, restaurant_id, transaction_type, category, description, amount_cop,
-          payment_method, related_order_id, occurred_at, created_by)
-        VALUES (${transactionId}, ${v.restaurantId}, ${v.transactionType}, ${v.category},
+    const inserted = await sql`
+      WITH locked_restaurant AS MATERIALIZED (
+        SELECT id FROM restaurants WHERE id = ${v.restaurantId} FOR UPDATE
+      ), open_day AS MATERIALIZED (
+        SELECT locked_restaurant.id
+        FROM locked_restaurant
+        WHERE NOT EXISTS (
+          SELECT 1 FROM cash_closings
+          WHERE restaurant_id = locked_restaurant.id
+            AND closing_date = (COALESCE(${v.occurredAt ?? null}::timestamptz, now()) AT TIME ZONE 'America/Bogota')::date
+        )
+      ), created AS (
+        INSERT INTO financial_transactions
+          (id, restaurant_id, transaction_type, category, description, amount_cop,
+            payment_method, related_order_id, occurred_at, created_by)
+        SELECT ${transactionId}, ${v.restaurantId}, ${v.transactionType}, ${v.category},
           ${v.description}, ${v.amountCop}, ${v.paymentMethod},
-          ${v.relatedOrderId ?? null}, COALESCE(${v.occurredAt ?? null}::timestamptz, now()), ${user.userId})
+          ${v.relatedOrderId ?? null}, COALESCE(${v.occurredAt ?? null}::timestamptz, now()), ${user.userId}
+        FROM open_day
         RETURNING id, transaction_type AS "transactionType", category, description,
           amount_cop AS "amountCop", payment_method AS "paymentMethod",
-          related_order_id AS "relatedOrderId", occurred_at AS "occurredAt"`
-    ];
-    statements.push(sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
-      VALUES (${v.restaurantId}, ${user.userId}, 'finance.transaction_created',
-        ${JSON.stringify({ transactionId, transactionType: v.transactionType, category: v.category, amountCop: v.amountCop })}::jsonb)`);
-    const result = await sql.transaction(statements);
-    return json(res, 201, { transaction: result[0][0] });
+          related_order_id AS "relatedOrderId", occurred_at AS "occurredAt"
+      ), audit AS (
+        INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
+        SELECT ${v.restaurantId}, ${user.userId}, 'finance.transaction_created',
+          ${JSON.stringify({ transactionId, transactionType: v.transactionType, category: v.category, amountCop: v.amountCop })}::jsonb
+        FROM created
+        RETURNING id
+      )
+      SELECT * FROM created
+    `;
+    if (!inserted.length) return json(res, 409, { error: "La caja de esa fecha ya fue cerrada. No se pueden agregar movimientos retroactivos." });
+    return json(res, 201, { transaction: inserted[0] });
   } catch (error) {
     const missingDb = error?.message === "DATABASE_URL_NOT_CONFIGURED";
     const invalidReference = error?.code === "23503";
