@@ -147,3 +147,14 @@ El Centro de agentes incorpora una vista de seguimiento de solo lectura respalda
 El endpoint valida la membresía del restaurante y restringe esta información al propietario o encargado porque los resultados pueden contener datos financieros u operativos. El personal recibe una respuesta 403 antes de consultar la tabla. Toda lectura filtra por `restaurant_id`.
 
 La vista no cambia estados, no reintenta tareas, no aprueba recomendaciones y no inicia automatizaciones. Los estados `waiting_approval` y `cancelled` ya existen en el esquema; su flujo de transición y aprobación queda para una etapa posterior. Las tareas actuales se crean como `running` y terminan como `completed` o `failed`; aún no hay cola de trabajos en segundo plano.
+
+
+## Base de cola segura para tareas de agentes
+
+La migración `2026-12-12-agent-task-queue.sql` prepara columnas de intentos, disponibilidad, vencimiento de concesión (lease), trabajador asignado y clave de deduplicación. La clave es única por restaurante, por lo que dos negocios distintos pueden utilizar el mismo identificador sin compartir tareas.
+
+Las funciones de base de datos permiten reclamar una tarea disponible con bloqueo `FOR UPDATE SKIP LOCKED`, completar únicamente si el trabajador conserva una concesión vigente y registrar fallos con reintento limitado y espera configurable. Las concesiones vencidas se recuperan al reclamar nuevas tareas; al agotar intentos, la tarea termina como fallida. Los límites de concesión y espera se validan en la base de datos.
+
+Esta entrega es solo la base de persistencia y concurrencia. **No existe todavía un trabajador en segundo plano conectado a estas funciones**, ni programación periódica, ni ejecución automática de tareas. El endpoint actual de agentes sigue procesando consultas de forma síncrona y sus tareas antiguas no tienen concesión, por lo que no se recuperan ni se alteran por este mecanismo.
+
+La suite de CI aplica la migración únicamente a PostgreSQL desechable y prueba reclamación, rechazo de otro trabajador, reintento, nueva reclamación, finalización válida y deduplicación entre restaurantes. No se ha aplicado a Neon, no se han conectado datos reales y no se habilitan acciones operativas autónomas.
