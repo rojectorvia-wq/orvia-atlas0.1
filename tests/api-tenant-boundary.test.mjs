@@ -25,6 +25,7 @@ async function sql(strings, ...values) {
   if (statement.includes("INSERT INTO orders")) {
     return [{ id: values[0], customer: values[2], items: values[3], amount: values[4], status: values[5], created_at: "2026-12-07T12:00:00Z" }];
   }
+  if (statement.includes("INSERT INTO order_lines") || statement.includes("INSERT INTO activity_log")) return [];
   if (statement.includes("orvia_capture_order_payment")) {
     return [{ result: { paymentId: "payment-a", orderId: "order-a", paymentStatus: "paid", paidAmountCop: 15000, amountCop: 15000, replayed: false, stockConsumed: true } }];
   }
