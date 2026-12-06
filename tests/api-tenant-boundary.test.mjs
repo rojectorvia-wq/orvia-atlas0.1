@@ -24,7 +24,7 @@ async function sql(strings, ...values) {
   if (statement.includes("FROM menu_items")) {
     return [{ id: "55555555-5555-4555-8555-555555555555", name: "Hamburguesa prueba", price_cop: 15000 }];
   }
-  if (statement.includes("id = ANY")) return [];
+  if (statement.includes("id = ANY")) return activeUserId === "user-a" ? [{ id: "33333333-3333-4333-8333-333333333333" }] : [];
   if (statement.includes("INSERT INTO orders")) {
     return [{ id: values[0], customer: values[2], items: values[3], amount: values[4], status: values[5], created_at: "2026-12-07T12:00:00Z" }];
   }
@@ -297,4 +297,23 @@ test("recipe configuration rejects ingredients outside the restaurant", async ()
   } }, res);
   assert.equal(res.statusCode, 400);
   assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO recipes")), false);
+});
+
+
+test("owner can save a recipe only after ingredient ownership is verified", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await recipesHandler({ method: "PUT", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    menuItemId: "55555555-5555-4555-8555-555555555555",
+    instructions: "Preparar y servir",
+    ingredients: [{ inventoryItemId: "33333333-3333-4333-8333-333333333333", quantityPerUnit: 0.2 }]
+  } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.recipe.ingredientCount, 1);
+  const saveQuery = queryLog.find(query => query.statement.includes("INSERT INTO recipes"));
+  assert.ok(saveQuery, "recipe and ingredients should be persisted in one SQL statement");
+  assert.ok(saveQuery.statement.includes("jsonb_to_recordset"));
+  assert.ok(saveQuery.statement.includes("INSERT INTO activity_log"));
 });
