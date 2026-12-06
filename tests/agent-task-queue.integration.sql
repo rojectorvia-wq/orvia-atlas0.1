@@ -18,6 +18,22 @@ DECLARE
   v_status TEXT;
   v_ok BOOLEAN;
 BEGIN
+  -- Queue worker entry points must not be executable by PUBLIC.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+    WHERE p.oid IN (
+      'orvia_claim_agent_task(text,integer)'::regprocedure,
+      'orvia_complete_agent_task(uuid,text,jsonb)'::regprocedure,
+      'orvia_fail_agent_task(uuid,text,text,boolean,integer)'::regprocedure
+    )
+      AND a.grantee = 0
+      AND a.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC_CAN_EXECUTE_AGENT_QUEUE_FUNCTION';
+  END IF;
+
   -- A task cannot be claimed twice through the same ready queue.
   SELECT * INTO v_claim FROM orvia_claim_agent_task('worker-a', 30);
   IF v_claim.id IS DISTINCT FROM 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'::uuid OR v_claim.attempt_count <> 1 THEN
