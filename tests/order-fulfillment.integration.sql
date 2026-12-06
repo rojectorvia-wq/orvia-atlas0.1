@@ -39,6 +39,21 @@ BEGIN
   INSERT INTO order_payments(restaurant_id,order_id,idempotency_key,payment_method,amount_cop,received_by)
     VALUES (r_a,order_a,'payment-once','efectivo',15000,'test');
 
+  -- Order and payment retries must be idempotent at the database boundary.
+  BEGIN
+    INSERT INTO orders(restaurant_id,customer,items,amount_cop,created_by,idempotency_key)
+      VALUES (r_a,'Cliente repetido','Hamburguesa prueba',15000,'test','order-once');
+    RAISE EXCEPTION 'FAIL: duplicate order idempotency key accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO order_payments(restaurant_id,order_id,idempotency_key,payment_method,amount_cop,received_by)
+      VALUES (r_a,order_a,'payment-once','efectivo',15000,'test');
+    RAISE EXCEPTION 'FAIL: duplicate payment idempotency key accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
   -- Cross-tenant menu, recipe and payment references must be rejected.
   BEGIN
     INSERT INTO order_lines(restaurant_id,order_id,menu_item_id,item_name_snapshot,quantity,unit_price_cop,line_total_cop)
