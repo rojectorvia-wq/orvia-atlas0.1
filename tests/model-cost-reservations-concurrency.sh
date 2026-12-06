@@ -28,13 +28,12 @@ reserve_sql() {
   psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -v reservation_key="$key" <<'SQL'
 BEGIN;
 SELECT set_config('orvia.reservation_key', :'reservation_key', true);
-DO $
+DO $orvia$
 DECLARE
   b RECORD;
   requested BIGINT := 700;
   reservation_key TEXT := current_setting('orvia.reservation_key', true);
 BEGIN
-  -- psql variable is passed via set_config below by the session wrapper.
   SELECT id, limit_microusd, spent_microusd, reserved_microusd
     INTO b
     FROM restaurant_model_budgets
@@ -55,7 +54,8 @@ BEGIN
     ('c3000000-0000-4000-8000-000000000001',
      'c4000000-0000-4000-8000-000000000001',
      reservation_key,'test-concurrency-provider','test-concurrency-model','v1',700,'reserved');
-END $$;
+END
+$orvia$;
 COMMIT;
 SQL
 }
