@@ -21,19 +21,23 @@ export default async function handler(req, res) {
       WHERE restaurant_id = ${restaurantId} AND clerk_user_id = ${user.userId} LIMIT 1`;
     if (!access.length) return json(res, 403, { error: "No tienes acceso a este restaurante." });
 
-    const role = access[0].role;
-    const rows = await sql`SELECT id, agent_id AS "agentId", task_type AS "taskType",
-        status, result, error_code AS "errorCode", created_at AS "createdAt",
-        updated_at AS "updatedAt"
-      FROM agent_tasks
-      WHERE id = ${taskId} AND restaurant_id = ${restaurantId}
-        AND (${role === "owner" || role === "manager"} OR requested_by = ${user.userId})
+    // Recheck membership and current role in the same statement that reads the result.
+    // This prevents a stale role from the earlier membership check authorizing the read.
+    const rows = await sql`SELECT task.id, task.agent_id AS "agentId", task.task_type AS "taskType",
+        task.status, task.result, task.error_code AS "errorCode", task.created_at AS "createdAt",
+        task.updated_at AS "updatedAt", current_member.role AS "currentRole"
+      FROM agent_tasks AS task
+      JOIN restaurant_members AS current_member
+        ON current_member.restaurant_id = task.restaurant_id
+        AND current_member.clerk_user_id = ${user.userId}
+      WHERE task.id = ${taskId} AND task.restaurant_id = ${restaurantId}
+        AND (current_member.role IN ('owner', 'manager') OR task.requested_by = ${user.userId})
       LIMIT 1`;
     if (!rows.length) return json(res, 404, { error: "No se encontró una tarea disponible para tu cuenta." });
 
     const task = rows[0];
     // Results generated with elevated operational context must not survive role revocation.
-    if (role === "staff" && ["luz", "jote"].includes(task.agentId)) {
+    if (task.currentRole === "staff" && ["luz", "jote"].includes(task.agentId)) {
       return json(res, 403, { error: "Tu rol actual no permite consultar el resultado de este análisis." });
     }
 
