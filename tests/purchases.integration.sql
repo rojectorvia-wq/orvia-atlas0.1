@@ -17,7 +17,7 @@ BEGIN
   INSERT INTO inventory_items(restaurant_id,name,unit,quantity,unit_cost_cop)
     VALUES(other_r,'Harina ajena','kg',20,2000) RETURNING id INTO other_item;
   lines:=jsonb_build_array(jsonb_build_object('inventoryItemId',item,'quantity',2,'unitCostCop',3000));
-  result:=orvia_receive_purchase(r,supplier,'purchase-test-0001','fingerprint-1',lines,2000,'efectivo','Compra prueba','owner-test');
+  result:=orvia_receive_purchase(r,supplier,'purchase-test-0001','fingerprint-1',lines,2000,'efectivo','Compra prueba','owner-test','FAC-LO-001',(now() AT TIME ZONE 'America/Bogota')::date-2);
   purchase_id:=(result->>'purchaseId')::UUID;
   IF (result->>'totalCop')::BIGINT<>6000 OR (result->>'balanceCop')::BIGINT<>4000
     OR result->>'paymentStatus'<>'partial' THEN RAISE EXCEPTION 'FAIL: purchase totals/status incorrect: %',result; END IF;
@@ -27,11 +27,10 @@ BEGIN
   IF movement_count<>1 THEN RAISE EXCEPTION 'FAIL: purchase stock movement missing'; END IF;
   SELECT count(*) INTO finance_count FROM financial_transactions WHERE restaurant_id=r AND purchase_payment_id IS NOT NULL;
   IF finance_count<>1 THEN RAISE EXCEPTION 'FAIL: initial payment expense missing'; END IF;
-  result:=orvia_receive_purchase(r,supplier,'purchase-test-0001','fingerprint-1',lines,2000,'efectivo','Compra prueba','owner-test');
+  result:=orvia_receive_purchase(r,supplier,'purchase-test-0001','fingerprint-1',lines,2000,'efectivo','Compra prueba','owner-test','FAC-LO-001',(now() AT TIME ZONE 'America/Bogota')::date-2);
   IF result->>'replayed'<>'true' THEN RAISE EXCEPTION 'FAIL: purchase retry was not idempotent'; END IF;
   SELECT quantity INTO qty FROM inventory_items WHERE restaurant_id=r AND id=item;
   IF qty<>7 THEN RAISE EXCEPTION 'FAIL: idempotent retry duplicated stock'; END IF;
-  UPDATE purchases SET invoice_number='FAC-LO-001',due_date=(now() AT TIME ZONE 'America/Bogota')::date-2 WHERE restaurant_id=r AND id=purchase_id;
   IF NOT EXISTS (SELECT 1 FROM purchases WHERE restaurant_id=r AND id=purchase_id AND invoice_number='FAC-LO-001' AND due_date=(now() AT TIME ZONE 'America/Bogota')::date-2) THEN RAISE EXCEPTION 'FAIL: invoice and due date were not stored'; END IF;
   IF NOT EXISTS (SELECT 1 FROM purchases WHERE restaurant_id=r AND id=purchase_id AND amount_paid_cop<total_cop AND due_date<(now() AT TIME ZONE 'America/Bogota')::date) THEN RAISE EXCEPTION 'FAIL: overdue purchase should be detectable'; END IF;
   result:=orvia_pay_purchase(r,purchase_id,'supplier-pay-0001','transferencia',2500,'owner-test');
