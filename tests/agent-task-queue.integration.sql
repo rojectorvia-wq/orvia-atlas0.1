@@ -9,6 +9,7 @@ INSERT INTO restaurant_members (restaurant_id, clerk_user_id, role) VALUES
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'queue-owner-b', 'owner');
 INSERT INTO agent_tasks (id, restaurant_id, agent_id, requested_by, task_type, input, status, dedupe_key)
 VALUES
+ ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'jote', 'queue-owner-a', 'inventory_mutation', '{"message":"no debe ejecutarse"}', 'queued', 'queue-non-analysis'),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'jote', 'queue-owner-a', 'analysis', '{"message":"cola de prueba"}', 'queued', 'queue-test-a');
 
 DO $$
@@ -21,6 +22,9 @@ BEGIN
   SELECT * INTO v_claim FROM orvia_claim_agent_task('worker-a', 30);
   IF v_claim.id IS DISTINCT FROM 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'::uuid OR v_claim.attempt_count <> 1 THEN
     RAISE EXCEPTION 'QUEUE_CLAIM_FAILED';
+  END IF;
+  IF (SELECT status FROM agent_tasks WHERE id = '11111111-1111-4111-8111-111111111111') <> 'queued' THEN
+    RAISE EXCEPTION 'NON_ANALYSIS_TASK_WAS_CLAIMED';
   END IF;
   IF orvia_complete_agent_task(v_claim.id, 'worker-b', '{"answer":"no autorizado"}') THEN
     RAISE EXCEPTION 'WRONG_WORKER_COMPLETED_TASK';
