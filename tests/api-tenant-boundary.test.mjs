@@ -25,6 +25,7 @@ async function sql(strings, ...values) {
   }
   if (statement.includes("FROM operational_alerts")) return [];
   if (statement.includes("FROM cash_closings")) return [];
+  if (statement.includes("UPDATE operational_alerts")) return [];
   throw new Error("UNEXPECTED_TEST_QUERY");
 }
 sql.transaction = async statements => Promise.all(statements.map(statement => statement));
@@ -190,6 +191,24 @@ test("staff cannot create financial transactions", async () => {
   } }, res);
   assert.equal(res.statusCode, 403);
   assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO financial_transactions")), false);
+});
+
+
+test("an owner cannot update an alert outside the selected restaurant", async () => {
+  activeUserId = "user-a";
+  queryLog.length = 0;
+  const res = response();
+  await alertsHandler({ method: "PATCH", headers: {}, body: {
+    restaurantId: "11111111-1111-4111-8111-111111111111",
+    alertId: "44444444-4444-4444-8444-444444444444",
+    action: "resolve"
+  } }, res);
+  assert.equal(res.statusCode, 409);
+  const updateQuery = queryLog.find(query => query.statement.includes("UPDATE operational_alerts"));
+  assert.ok(updateQuery, "alert update should be attempted only after membership is confirmed");
+  assert.ok(updateQuery.statement.includes("restaurant_id = ?"));
+  assert.ok(updateQuery.values.includes("11111111-1111-4111-8111-111111111111"));
+  assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO activity_log")), false);
 });
 
 test("staff cannot create cash closings", async () => {
