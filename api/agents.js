@@ -187,7 +187,8 @@ export default async function handler(req, res) {
       const agents = await sql`SELECT id, display_name AS name, status, capabilities, updated_at FROM agent_registry WHERE status <> 'paused' ORDER BY id`;
       return json(res, 200, {
         agents,
-        executionEnabled: Boolean(await gatewayAuth() && process.env.AI_GATEWAY_MODEL),
+        executionEnabled: false,
+        executionBlockedReason: "AI_COST_RESERVATION_NOT_CONNECTED",
         supervisor: { status: "testing", delegationEnabled: true, autonomousActions: false, humanApprovalRequired: true }
       });
     }
@@ -208,6 +209,15 @@ export default async function handler(req, res) {
         actionsExecuted: false
       });
     }
+
+    // Fail closed: this legacy route still uses an in-memory token budget.
+    // Do not call a billable provider until the durable PostgreSQL reservation
+    // lifecycle is wired here and explicitly validated.
+    return json(res, 503, {
+      code: "AI_COST_RESERVATION_NOT_CONNECTED",
+      error: "Las consultas de agentes están pausadas hasta conectar el control durable de costes.",
+      actionsExecuted: false
+    });
 
     const token = await gatewayAuth();
     const model = process.env.AI_GATEWAY_MODEL || "";
