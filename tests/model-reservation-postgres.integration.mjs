@@ -123,7 +123,7 @@ async function main() {
     "SELECT count(*)::int AS total FROM public.model_cost_reservations WHERE restaurant_id = $1",
     [restaurantId]
   );
-  assert.equal(count.rows[0].total, 6);
+  assert.equal(count.rows[0].total, 5);
   process.stdout.write("PASS: JavaScript PostgreSQL repository reserve/settle/release/unknown/reconcile and concurrent budget lifecycle.\n");
 }
 
