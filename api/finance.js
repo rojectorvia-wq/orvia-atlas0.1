@@ -83,8 +83,11 @@ export default async function handler(req, res) {
   } catch (error) {
     const missingDb = error?.message === "DATABASE_URL_NOT_CONFIGURED";
     const invalidReference = error?.code === "23503";
-    return json(res, missingDb ? 503 : invalidReference ? 400 : 500, {
+    const cashAlreadyClosed = error?.constraint === "orvia_cash_close_guard"
+      || String(error?.message || "").includes("ORVIA_CASH_ALREADY_CLOSED");
+    return json(res, missingDb ? 503 : cashAlreadyClosed ? 409 : invalidReference ? 400 : 500, {
       error: missingDb ? "La base de datos aún no está conectada."
+        : cashAlreadyClosed ? "La caja de esa fecha ya fue cerrada. No se pueden agregar movimientos retroactivos."
         : invalidReference ? "El pedido asociado no existe en este restaurante."
         : "No se pudo procesar el movimiento financiero."
     });
