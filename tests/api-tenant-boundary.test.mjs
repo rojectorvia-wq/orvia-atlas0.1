@@ -5,6 +5,7 @@ let activeUserId = "user-a";
 let recipeIngredientExists = true;
 let cashDateClosed = false;
 let alertEvaluationMode = false;
+let alertPatchMode = false;
 const memberships = new Map([
   ["11111111-1111-4111-8111-111111111111:user-a", "owner"],
   ["22222222-2222-4222-8222-222222222222:user-b", "owner"],
@@ -50,7 +51,17 @@ async function sql(strings, ...values) {
   if (statement.includes("FROM purchases p")) return [];
   if (statement.includes("FROM operational_alerts")) return [];
   if (statement.includes("FROM cash_closings")) return [];
-  if (statement.includes("UPDATE operational_alerts")) return [];
+  if (statement.includes("UPDATE operational_alerts")) {
+    if (alertPatchMode && statement.includes("RETURNING id, status")) {
+      return [{
+        id: "alert-a",
+        status: statement.includes("status = 'acknowledged'") ? "acknowledged" : "resolved",
+        acknowledgedAt: statement.includes("status = 'acknowledged'") ? "2026-12-06T12:00:00Z" : null,
+        resolvedAt: statement.includes("status = 'resolved'") ? "2026-12-06T12:00:00Z" : null
+      }];
+    }
+    return [];
+  }
   throw new Error("UNEXPECTED_TEST_QUERY");
 }
 sql.transaction = async statements => Promise.all(statements.map(statement => statement));
@@ -169,6 +180,26 @@ test("owner alert evaluation includes supplier invoices nearing due date", async
   assert.ok(purchaseQuery, "supplier due-date query should run for authorized owner");
   assert.ok(purchaseQuery.statement.includes("p.restaurant_id = ?"));
   assert.ok(purchaseQuery.statement.includes("p.due_date <= (now() AT TIME ZONE 'America/Bogota')::date + 7"));
+});
+
+test("owner can acknowledge and resolve alerts without running supplier-due evaluation", async () => {
+  activeUserId = "user-a";
+  for (const action of ["acknowledge", "resolve"]) {
+    queryLog.length = 0;
+    const res = response();
+    alertPatchMode = true;
+    await alertsHandler({ method: "PATCH", headers: {}, body: {
+      restaurantId: "11111111-1111-4111-8111-111111111111",
+      alertId: "66666666-6666-4666-8666-666666666666",
+      action
+    } }, res);
+    alertPatchMode = false;
+    assert.equal(res.statusCode, 200, `owner should be able to ${action} an alert`);
+    assert.ok(queryLog.some(entry => entry.statement.includes("INSERT INTO activity_log")),
+      "the alert action should be recorded in the activity log");
+    assert.equal(queryLog.some(entry => entry.statement.includes("FROM purchases p")), false,
+      "PATCH must not run supplier due-date evaluation");
+  }
 });
 
 test("staff alert reads are tenant-scoped and exclude cash-closing alerts", async () => {
