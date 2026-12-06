@@ -49,7 +49,7 @@ function buildAgentSystemPrompt(agent) {
     "No tienes herramientas para modificar pedidos, inventario, dinero, cuentas o configuraciones, ni para contactar personas.",
     "Limítate a análisis, explicaciones y recomendaciones. Las acciones sensibles requieren revisión y aprobación explícita del propietario.",
     ...(agent.name === "ORVIA JOTE" ? ["Cuando recibas datosOperativosAutorizados de inventario, basa tus conclusiones en esas existencias y sus unidades; identifica claramente los insumos bajo mínimo. Si los datos no están disponibles, dilo y no estimes cantidades."] : []),
-    ...(agent.name === "ORVIA LUZ" ? ["Cuando recibas datosOperativosAutorizados financieros, usa exclusivamente esos movimientos y totales para calcular resultados; distingue ingresos, egresos y saldo neto. Aclara el periodo y la zona horaria. Si los datos no están disponibles, dilo y no inventes cifras."] : []),
+    ...(agent.name === "ORVIA LUZ" ? ["Cuando recibas datosOperativosAutorizados financieros, usa exclusivamente esos movimientos y totales para calcular resultados; distingue ingresos, egresos y saldo neto. Si recibes cuentasPorPagarAutorizadas, explica por separado saldos pendientes, facturas vencidas y próximos vencimientos. No confundas una deuda pendiente con un egreso ya pagado. Aclara el periodo y la zona horaria. Si los datos no están disponibles, dilo y no inventes cifras."] : []),
     ...(agent.name === "ORVIA LUCY" || agent.name === "ORVIA DARI" ? ["Cuando recibas alertasOperativasAutorizadas, resume únicamente las alertas abiertas recibidas; prioriza criticidad, explica el impacto y recomienda el siguiente paso. No marques alertas como resueltas ni ejecutes acciones. Si la fuente no está disponible, dilo claramente."] : []),
     "No solicites contraseñas, claves API, datos bancarios ni información personal innecesaria."
   ].join("\n");
@@ -115,7 +115,7 @@ async function loadOperationalContext(sql, agentId, restaurantId, role) {
       throw error;
     }
     try {
-      const [totals, transactions] = await Promise.all([
+      const [totals, transactions, supplierPayables] = await Promise.all([
         sql`SELECT
           COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'income' AND (occurred_at AT TIME ZONE 'America/Bogota')::date = (now() AT TIME ZONE 'America/Bogota')::date), 0)::bigint AS "todayIncomeCop",
           COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'expense' AND (occurred_at AT TIME ZONE 'America/Bogota')::date = (now() AT TIME ZONE 'America/Bogota')::date), 0)::bigint AS "todayExpenseCop",
@@ -126,11 +126,16 @@ async function loadOperationalContext(sql, agentId, restaurantId, role) {
           amount_cop AS "amountCop", payment_method AS "paymentMethod",
           occurred_at AS "occurredAt"
           FROM financial_transactions WHERE restaurant_id = ${restaurantId}
-          ORDER BY occurred_at DESC LIMIT 30`
+          ORDER BY occurred_at DESC LIMIT 30`,
+        sql`SELECT COUNT(*)::integer AS "openCount",
+          COUNT(*) FILTER (WHERE due_date < (now() AT TIME ZONE 'America/Bogota')::date)::integer AS "overdueCount",
+          COALESCE(SUM(total_cop-amount_paid_cop),0)::bigint AS "outstandingBalanceCop",
+          COALESCE(SUM(total_cop-amount_paid_cop) FILTER (WHERE due_date < (now() AT TIME ZONE 'America/Bogota')::date),0)::bigint AS "overdueBalanceCop"
+          FROM purchases WHERE restaurant_id = ${restaurantId} AND amount_paid_cop < total_cop`
       ]);
-      return { type: "finance_read_only", available: true, timezone: "America/Bogota", totals: totals[0], transactions };
+      return { type: "finance_read_only", available: true, timezone: "America/Bogota", totals: totals[0], transactions, accountsPayable: supplierPayables[0] };
     } catch (error) {
-      if (error?.code === "42P01") return { type: "finance_read_only", available: false, reason: "La estructura financiera aún no está instalada en este entorno." };
+      if (error?.code === "42P01" || error?.code === "42703") return { type: "finance_read_only", available: false, reason: "La estructura financiera o de cuentas por pagar aún no está instalada en este entorno." };
       throw error;
     }
   }
@@ -139,7 +144,7 @@ async function loadOperationalContext(sql, agentId, restaurantId, role) {
       const alerts = await sql`SELECT rule_key AS "ruleKey", severity, status, title, message,
         detected_at AS "detectedAt", entity_type AS "entityType"
         FROM operational_alerts WHERE restaurant_id = ${restaurantId} AND status <> 'resolved'
-          AND (${role !== "staff"} OR entity_type <> 'cash_closing')
+          AND (${role !== "staff"} OR entity_type NOT IN ('cash_closing','supplier_purchase'))
         ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
           detected_at DESC LIMIT 100`;
       return { type: "operational_alerts_read_only", available: true, openAlertCount: alerts.length, alerts };
