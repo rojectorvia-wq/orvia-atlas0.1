@@ -138,3 +138,12 @@ El endpoint `api/decision-history.js` reutiliza `activity_log` para conservar re
 El panel se muestra en el Centro de supervisión. La interfaz distingue recomendaciones, decisiones y resultados anotados. Las pruebas de límites comprueban que el personal no puede consultar el historial, que los registros se insertan con el identificador del restaurante autorizado y que guardar una decisión no inicia ninguna acción. La nueva API se incluye en la comprobación de sintaxis.
 
 Esta entrega aún requiere ejecución de la suite completa y validación visual en un Preview aislado. No se han aplicado migraciones, no se ha conectado información real de Los Originales y no se ha habilitado ejecución autónoma de decisiones.
+
+
+## Seguimiento de tareas de los agentes
+
+El Centro de agentes incorpora una vista de seguimiento de solo lectura respaldada por `GET /api/agent-tasks`. Reutiliza `agent_tasks` y presenta conteos por estado: en espera, en ejecución, pendiente de aprobación, completada, con error y cancelada. La lista muestra hasta 50 tareas recientes, agente, consulta, fecha de actualización, resultado disponible y código de error.
+
+El endpoint valida la membresía del restaurante y restringe esta información al propietario o encargado porque los resultados pueden contener datos financieros u operativos. El personal recibe una respuesta 403 antes de consultar la tabla. Toda lectura filtra por `restaurant_id`.
+
+La vista no cambia estados, no reintenta tareas, no aprueba recomendaciones y no inicia automatizaciones. Los estados `waiting_approval` y `cancelled` ya existen en el esquema; su flujo de transición y aprobación queda para una etapa posterior. Las tareas actuales se crean como `running` y terminan como `completed` o `failed`; aún no hay cola de trabajos en segundo plano.
