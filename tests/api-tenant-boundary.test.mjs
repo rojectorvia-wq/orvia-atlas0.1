@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 
 let activeUserId = "user-a";
 const memberships = new Map([
-  ["restaurant-a:user-a", "owner"],
-  ["restaurant-b:user-b", "owner"],
-  ["restaurant-a:staff-a", "staff"]
+  ["11111111-1111-4111-8111-111111111111:user-a", "owner"],
+  ["22222222-2222-4222-8222-222222222222:user-b", "owner"],
+  ["11111111-1111-4111-8111-111111111111:staff-a", "staff"]
 ]);
 const queryLog = [];
 
@@ -50,7 +50,7 @@ test("a user cannot read another restaurant's orders", async () => {
   activeUserId = "user-a";
   queryLog.length = 0;
   const res = response();
-  await ordersHandler({ method: "GET", query: { restaurantId: "restaurant-b" }, headers: {} }, res);
+  await ordersHandler({ method: "GET", query: { restaurantId: "22222222-2222-4222-8222-222222222222" }, headers: {} }, res);
   assert.equal(res.statusCode, 403);
   assert.equal(queryLog.some(query => query.statement.includes("FROM orders")), false);
 });
@@ -59,19 +59,19 @@ test("an authorized order read is scoped to the requested restaurant", async () 
   activeUserId = "user-a";
   queryLog.length = 0;
   const res = response();
-  await ordersHandler({ method: "GET", query: { restaurantId: "restaurant-a" }, headers: {} }, res);
+  await ordersHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
   assert.equal(res.statusCode, 200);
   const orderQuery = queryLog.find(query => query.statement.includes("FROM orders"));
   assert.ok(orderQuery, "orders query should execute after membership is confirmed");
   assert.ok(orderQuery.statement.includes("restaurant_id = ?"));
-  assert.ok(orderQuery.values.includes("restaurant-a"));
+  assert.ok(orderQuery.values.includes("11111111-1111-4111-8111-111111111111"));
 });
 
 test("staff cannot read finance and the financial query is never executed", async () => {
   activeUserId = "staff-a";
   queryLog.length = 0;
   const res = response();
-  await financeHandler({ method: "GET", query: { restaurantId: "restaurant-a" }, headers: {} }, res);
+  await financeHandler({ method: "GET", query: { restaurantId: "11111111-1111-4111-8111-111111111111" }, headers: {} }, res);
   assert.equal(res.statusCode, 403);
   assert.equal(queryLog.some(query => query.statement.includes("FROM financial_transactions")), false);
 });
