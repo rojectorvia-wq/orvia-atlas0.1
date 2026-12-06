@@ -27,6 +27,9 @@ export default async function handler(req, res) {
       const access = await sql`SELECT role FROM restaurant_members
         WHERE restaurant_id = ${restaurantId} AND clerk_user_id = ${user.userId} LIMIT 1`;
       if (!access.length) return json(res, 403, { error: "No tienes acceso a este restaurante." });
+      if (![ "owner", "manager" ].includes(access[0].role)) {
+        return json(res, 403, { error: "Los cierres de caja son visibles solo para el propietario o un encargado." });
+      }
       const closings = await sql`SELECT id, closing_date AS "closingDate",
         cash_income_cop AS "cashIncomeCop", cash_expense_cop AS "cashExpenseCop",
         opening_cash_cop AS "openingCashCop", expected_cash_cop AS "expectedCashCop", counted_cash_cop AS "countedCashCop",
