@@ -94,6 +94,8 @@ BEGIN
   END IF;
   PERFORM 1 FROM restaurants WHERE id=p_restaurant_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='ORVIA_RESTAURANT_NOT_FOUND'; END IF;
+  PERFORM 1 FROM restaurant_members WHERE restaurant_id=p_restaurant_id AND clerk_user_id=p_actor_user_id AND role IN ('owner','manager') FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='ORVIA_PURCHASE_FORBIDDEN'; END IF;
   SELECT * INTO v_existing FROM purchases WHERE restaurant_id=p_restaurant_id AND idempotency_key=p_idempotency_key;
   IF FOUND THEN
     IF v_existing.supplier_id<>p_supplier_id OR v_existing.request_fingerprint<>p_request_fingerprint THEN
@@ -174,6 +176,8 @@ BEGIN
   END IF;
   PERFORM 1 FROM restaurants WHERE id=p_restaurant_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='ORVIA_RESTAURANT_NOT_FOUND'; END IF;
+  PERFORM 1 FROM restaurant_members WHERE restaurant_id=p_restaurant_id AND clerk_user_id=p_actor_user_id AND role IN ('owner','manager') FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='ORVIA_PURCHASE_FORBIDDEN'; END IF;
   SELECT * INTO v_purchase FROM purchases WHERE restaurant_id=p_restaurant_id AND id=p_purchase_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='ORVIA_PURCHASE_NOT_FOUND'; END IF;
   SELECT * INTO v_existing FROM purchase_payments WHERE restaurant_id=p_restaurant_id AND idempotency_key=p_idempotency_key;
