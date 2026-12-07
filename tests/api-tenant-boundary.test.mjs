@@ -395,7 +395,7 @@ test("an owner cannot update an alert outside the selected restaurant", async ()
   assert.ok(updateQuery, "alert update should be attempted only after membership is confirmed");
   assert.ok(updateQuery.statement.includes("restaurant_id = ?"));
   assert.ok(updateQuery.values.includes("11111111-1111-4111-8111-111111111111"));
-  assert.equal(queryLog.some(query => query.statement.includes("INSERT INTO activity_log")), false);
+  assert.ok(updateQuery.statement.includes("INSERT INTO activity_log"));\n  assert.ok(updateQuery.statement.includes("FROM changed"));
 });
 
 test("staff cannot create cash closings", async () => {
