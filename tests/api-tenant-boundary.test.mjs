@@ -40,17 +40,6 @@ async function sql(strings, ...values) {
   }
   if (statement.includes("INSERT INTO recipes")) return [{ id: "recipe-a", ingredientCount: 1 }];
   if (statement.includes("RETURNING id, event_type AS")) return [{ id: "history-entry-a", eventType: values[2], detail: JSON.parse(values[3]), createdAt: "2026-12-12T12:00:00Z" }];
-  if (statement.includes("INSERT INTO order_lines") || statement.includes("INSERT INTO activity_log")) return [];
-  if (statement.includes("orvia_capture_order_payment")) {
-    return [{ result: { paymentId: "payment-a", orderId: "order-a", paymentStatus: "paid", paidAmountCop: 15000, amountCop: 15000, replayed: false, stockConsumed: true } }];
-  }
-  if (statement.includes("FROM financial_transactions")) return [];
-  if (statement.includes("FROM inventory_items")) {
-    return alertEvaluationMode ? [] : [{ id: "item-a", name: "Pan", quantity: 10, unitCostCop: null }];
-  }
-  if (statement.includes("FROM purchases p")) return [];
-  if (statement.includes("FROM operational_alerts")) return [];
-  if (statement.includes("FROM cash_closings")) return [];
   if (statement.includes("UPDATE operational_alerts")) {
     if (values.includes("44444444-4444-4444-8444-444444444444")) return [];
     if (alertPatchMode && statement.includes("RETURNING id, status")) {
@@ -63,6 +52,17 @@ async function sql(strings, ...values) {
     }
     return [];
   }
+  if (statement.includes("INSERT INTO order_lines") || statement.includes("INSERT INTO activity_log")) return [];
+  if (statement.includes("orvia_capture_order_payment")) {
+    return [{ result: { paymentId: "payment-a", orderId: "order-a", paymentStatus: "paid", paidAmountCop: 15000, amountCop: 15000, replayed: false, stockConsumed: true } }];
+  }
+  if (statement.includes("FROM financial_transactions")) return [];
+  if (statement.includes("FROM inventory_items")) {
+    return alertEvaluationMode ? [] : [{ id: "item-a", name: "Pan", quantity: 10, unitCostCop: null }];
+  }
+  if (statement.includes("FROM purchases p")) return [];
+  if (statement.includes("FROM operational_alerts")) return [];
+  if (statement.includes("FROM cash_closings")) return [];
   throw new Error("UNEXPECTED_TEST_QUERY");
 }
 sql.transaction = async statements => Promise.all(statements.map(statement => statement));
