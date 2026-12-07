@@ -12,7 +12,7 @@ const schema=z.object({
 }).refine(v=>v.amountPaidCop===0||!!v.paymentMethod);
 function bodyOf(req){if(req.body&&typeof req.body==="object")return req.body;if(typeof req.body==="string"){try{return JSON.parse(req.body)}catch{return {}}}return {}}
 const messages={
- ORVIA_INVALID_PURCHASE:"La compra contiene datos no válidos.",ORVIA_INVALID_PURCHASE_TERMS:"El número de factura no es válido.",ORVIA_INVALID_PURCHASE_PAYMENT:"Revisa el abono y el medio de pago.",
+ ORVIA_PURCHASE_FORBIDDEN:"Tu permiso para registrar compras ya no está vigente.",ORVIA_INVALID_PURCHASE:"La compra contiene datos no válidos.",ORVIA_INVALID_PURCHASE_TERMS:"El número de factura no es válido.",ORVIA_INVALID_PURCHASE_PAYMENT:"Revisa el abono y el medio de pago.",
  ORVIA_DUPLICATE_PURCHASE_ITEM:"No repitas el mismo insumo en una compra.",ORVIA_INVALID_PURCHASE_LINE:"Revisa las cantidades y costos de los insumos.",
  ORVIA_SUPPLIER_NOT_FOUND:"El proveedor no existe o está inactivo.",ORVIA_INVENTORY_ITEM_NOT_FOUND:"Uno de los insumos no existe o está inactivo.",
  ORVIA_PURCHASE_TOTAL_LIMIT:"El total supera el límite permitido.",ORVIA_INVALID_PURCHASE_TOTAL:"El total de la compra no es válido.",
