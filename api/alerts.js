@@ -128,13 +128,25 @@ export default async function handler(req, res) {
     }
 
     const [inventory, closings, supplierPurchases] = await Promise.all([
-      sql`SELECT id, name, quantity, minimum_quantity AS "minimumQuantity"
-        FROM inventory_items WHERE restaurant_id = ${restaurantId} AND is_active = TRUE
+      sql`WITH authorized AS MATERIALIZED (
+        SELECT 1 FROM restaurant_members WHERE restaurant_id = ${restaurantId}
+          AND clerk_user_id = ${user.userId} AND role IN ('owner','manager') FOR UPDATE
+      )
+      SELECT id, name, quantity, minimum_quantity AS "minimumQuantity"
+        FROM inventory_items WHERE restaurant_id = ${restaurantId} AND EXISTS (SELECT 1 FROM authorized) AND is_active = TRUE
           AND quantity <= minimum_quantity ORDER BY quantity ASC LIMIT 300`,
-      sql`SELECT id, closing_date AS "closingDate", cash_difference_cop AS "cashDifferenceCop"
-        FROM cash_closings WHERE restaurant_id = ${restaurantId}
+      sql`WITH authorized AS MATERIALIZED (
+        SELECT 1 FROM restaurant_members WHERE restaurant_id = ${restaurantId}
+          AND clerk_user_id = ${user.userId} AND role IN ('owner','manager') FOR UPDATE
+      )
+      SELECT id, closing_date AS "closingDate", cash_difference_cop AS "cashDifferenceCop"
+        FROM cash_closings WHERE restaurant_id = ${restaurantId} AND EXISTS (SELECT 1 FROM authorized)
           AND cash_difference_cop <> 0 ORDER BY closing_date DESC LIMIT 30`,
-      sql`SELECT p.id,p.invoice_number AS "invoiceNumber",p.due_date AS "dueDate",
+      sql`WITH authorized AS MATERIALIZED (
+        SELECT 1 FROM restaurant_members WHERE restaurant_id = ${restaurantId}
+          AND clerk_user_id = ${user.userId} AND role IN ('owner','manager') FOR UPDATE
+      )
+      SELECT p.id,p.invoice_number AS "invoiceNumber",p.due_date AS "dueDate",
           p.supplier_name_snapshot AS "supplierName",(p.total_cop-p.amount_paid_cop) AS "balanceCop",
           ((p.due_date-(now() AT TIME ZONE 'America/Bogota')::date))::integer AS "daysUntilDue"
         FROM purchases p WHERE p.restaurant_id = ${restaurantId}
