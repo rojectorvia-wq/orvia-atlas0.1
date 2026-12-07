@@ -56,14 +56,21 @@ export default async function handler(req, res) {
     if (!access) return json(res, 403, { error: "No tienes acceso a este restaurante." });
 
     if (req.method === "GET") {
-      const canViewCashAlerts = [ "owner", "manager" ].includes(access.role);
-      const alerts = await sql`SELECT id, rule_key AS "ruleKey", entity_type AS "entityType",
-        entity_id AS "entityId", severity, status, title, message, detected_at AS "detectedAt",
-        acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"
-        FROM operational_alerts WHERE restaurant_id = ${restaurantId}
-          AND (${canViewCashAlerts} OR entity_type NOT IN ('cash_closing','supplier_purchase'))
-        ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
-          detected_at DESC LIMIT 200`;
+      const alerts = await sql`WITH current_access AS MATERIALIZED (
+        SELECT role FROM restaurant_members
+        WHERE restaurant_id = ${restaurantId} AND clerk_user_id = ${user.userId}
+        FOR UPDATE
+      )
+      SELECT alert.id, alert.rule_key AS "ruleKey", alert.entity_type AS "entityType",
+        alert.entity_id AS "entityId", alert.severity, alert.status, alert.title, alert.message,
+        alert.detected_at AS "detectedAt", alert.acknowledged_at AS "acknowledgedAt",
+        alert.resolved_at AS "resolvedAt"
+        FROM operational_alerts AS alert CROSS JOIN current_access
+        WHERE alert.restaurant_id = ${restaurantId}
+          AND (current_access.role IN ('owner','manager')
+            OR alert.entity_type NOT IN ('cash_closing','supplier_purchase'))
+        ORDER BY CASE alert.severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
+          alert.detected_at DESC LIMIT 200`;
       return json(res, 200, { alerts });
     }
 
@@ -73,10 +80,41 @@ export default async function handler(req, res) {
       const action = String(source.action || "");
       if (!z.string().uuid().safeParse(alertId).success || ![ "acknowledge", "resolve" ].includes(action)) return json(res, 400, { error: "Indica una alerta válida y una acción permitida." });
       const updated = action === "acknowledge"
-        ? await sql`UPDATE operational_alerts SET status = 'acknowledged', acknowledged_at = COALESCE(acknowledged_at, now()), updated_at = now() WHERE id = ${alertId} AND restaurant_id = ${restaurantId} AND status = 'open' RETURNING id, status, acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"`
-        : await sql`UPDATE operational_alerts SET status = 'resolved', resolved_at = now(), updated_at = now() WHERE id = ${alertId} AND restaurant_id = ${restaurantId} AND status IN ('open','acknowledged') RETURNING id, status, acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"`;
-      if (!updated.length) return json(res, 409, { error: "La alerta no existe, ya fue actualizada o no pertenece a este restaurante." });
-    await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail) VALUES (${restaurantId}, ${user.userId}, ${action === "acknowledge" ? "alerts.acknowledged" : "alerts.resolved"}, ${JSON.stringify({ alertId })}::jsonb)`;
+        ? await sql`WITH authorized AS MATERIALIZED (
+            SELECT 1 FROM restaurant_members
+            WHERE restaurant_id = ${restaurantId} AND clerk_user_id = ${user.userId}
+              AND role IN ('owner','manager') FOR UPDATE
+          ), changed AS (
+            UPDATE operational_alerts SET status = 'acknowledged',
+              acknowledged_at = COALESCE(acknowledged_at, now()), updated_at = now()
+            WHERE id = ${alertId} AND restaurant_id = ${restaurantId}
+              AND status = 'open' AND EXISTS (SELECT 1 FROM authorized)
+            RETURNING id, status, acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"
+          ), audit AS (
+            INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
+            SELECT ${restaurantId}, ${user.userId}, 'alerts.acknowledged',
+              ${JSON.stringify({ alertId })}::jsonb FROM changed
+          ) SELECT * FROM changed`
+        : await sql`WITH authorized AS MATERIALIZED (
+            SELECT 1 FROM restaurant_members
+            WHERE restaurant_id = ${restaurantId} AND clerk_user_id = ${user.userId}
+              AND role IN ('owner','manager') FOR UPDATE
+          ), changed AS (
+            UPDATE operational_alerts SET status = 'resolved', resolved_at = now(), updated_at = now()
+            WHERE id = ${alertId} AND restaurant_id = ${restaurantId}
+              AND status IN ('open','acknowledged') AND EXISTS (SELECT 1 FROM authorized)
+            RETURNING id, status, acknowledged_at AS "acknowledgedAt", resolved_at AS "resolvedAt"
+          ), audit AS (
+            INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
+            SELECT ${restaurantId}, ${user.userId}, 'alerts.resolved',
+              ${JSON.stringify({ alertId })}::jsonb FROM changed
+          ) SELECT * FROM changed`;
+      if (!updated.length) {
+        const current = await getAccess(sql, restaurantId, user.userId);
+        if (!current || ![ "owner", "manager" ].includes(current.role))
+          return json(res, 403, { error: "Tu permiso para actualizar alertas ya no está vigente." });
+        return json(res, 409, { error: "La alerta no existe, ya fue actualizada o no pertenece a este restaurante." });
+      }
       return json(res, 200, { updated: true, alert: updated[0] });
     }
 
