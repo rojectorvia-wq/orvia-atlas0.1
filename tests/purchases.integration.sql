@@ -10,6 +10,8 @@ DECLARE
 BEGIN
   INSERT INTO restaurants(name) VALUES('ORVIA PURCHASE TEST A') RETURNING id INTO r;
   INSERT INTO restaurants(name) VALUES('ORVIA PURCHASE TEST B') RETURNING id INTO other_r;
+  INSERT INTO restaurant_members(restaurant_id,clerk_user_id,role) VALUES
+    (r,'owner-test','owner'),(r,'staff-test','staff');
   INSERT INTO suppliers(restaurant_id,name) VALUES(r,'Proveedor prueba A') RETURNING id INTO supplier;
   INSERT INTO suppliers(restaurant_id,name) VALUES(other_r,'Proveedor prueba B') RETURNING id INTO other_supplier;
   INSERT INTO inventory_items(restaurant_id,name,unit,quantity,unit_cost_cop)
@@ -47,6 +49,26 @@ BEGIN
   IF paid<>6000 THEN RAISE EXCEPTION 'FAIL: ledger payments should total 6000, got %',paid; END IF;
   SELECT count(*) INTO finance_count FROM financial_transactions WHERE restaurant_id=r AND purchase_payment_id IS NOT NULL;
   IF finance_count<>3 THEN RAISE EXCEPTION 'FAIL: expected three distinct payment ledger entries'; END IF;
+  -- Current database membership is enforced inside the same transaction as purchase/payment writes.
+  failed:=FALSE;
+  BEGIN
+    PERFORM orvia_pay_purchase(r,purchase_id,'staff-supplier-pay-01','transferencia',500,'staff-test');
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '%ORVIA_PURCHASE_FORBIDDEN%' THEN failed:=TRUE; ELSE RAISE; END IF;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'FAIL: staff member recorded a supplier payment'; END IF;
+  SELECT amount_paid_cop INTO paid FROM purchases WHERE restaurant_id=r AND id=purchase_id;
+  IF paid<>6000 THEN RAISE EXCEPTION 'FAIL: forbidden staff payment changed purchase balance'; END IF;
+  failed:=FALSE;
+  BEGIN
+    PERFORM orvia_receive_purchase(r,supplier,'staff-purchase-01','staff-fingerprint',
+      jsonb_build_array(jsonb_build_object('inventoryItemId',item,'quantity',1,'unitCostCop',1000)),0,NULL,'','staff-test');
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '%ORVIA_PURCHASE_FORBIDDEN%' THEN failed:=TRUE; ELSE RAISE; END IF;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'FAIL: staff member received a purchase'; END IF;
+  SELECT quantity INTO qty FROM inventory_items WHERE restaurant_id=r AND id=item;
+  IF qty<>7 THEN RAISE EXCEPTION 'FAIL: forbidden staff purchase changed inventory'; END IF;
   -- Cross-restaurant supplier and inventory references are rejected by the function.
   failed:=FALSE;
   BEGIN
