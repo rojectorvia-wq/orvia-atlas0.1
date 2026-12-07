@@ -267,9 +267,13 @@ export default async function handler(req, res) {
           automaticallyResolvedSupplierAlerts: resolvedSupplierPayables.length
         })}::jsonb FROM authorized`;
 
-    const alerts = await sql`SELECT id, rule_key AS "ruleKey", entity_type AS "entityType",
+    const alerts = await sql`WITH authorized AS MATERIALIZED (
+      SELECT 1 FROM restaurant_members WHERE restaurant_id = ${restaurantId}
+        AND clerk_user_id = ${user.userId} AND role IN ('owner','manager') FOR UPDATE
+    )
+    SELECT id, rule_key AS "ruleKey", entity_type AS "entityType",
       entity_id AS "entityId", severity, status, title, message, detected_at AS "detectedAt"
-      FROM operational_alerts WHERE restaurant_id = ${restaurantId}
+      FROM operational_alerts WHERE restaurant_id = ${restaurantId} AND EXISTS (SELECT 1 FROM authorized)
       AND status <> 'resolved'
       ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
         detected_at DESC LIMIT 200`;
