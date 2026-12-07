@@ -153,6 +153,7 @@ export default async function handler(req, res) {
           AND p.amount_paid_cop < p.total_cop
           AND p.due_date IS NOT NULL
           AND p.due_date <= (now() AT TIME ZONE 'America/Bogota')::date + 7
+          AND EXISTS (SELECT 1 FROM authorized)
         ORDER BY p.due_date ASC LIMIT 200`
     ]);
 
