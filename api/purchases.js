@@ -47,6 +47,6 @@ export default async function handler(req,res){
  }catch(error){
   const missingDb=error?.message==="DATABASE_URL_NOT_CONFIGURED",message=String(error?.message||"");
   const key=Object.keys(messages).find(k=>message.includes(k));
-  return json(res,missingDb?503:error?.code==="23505"?409:400,{error:missingDb?"La base de datos aún no está conectada.":messages[key]||"No se pudo procesar la compra."});
+  return json(res,missingDb?503:key==="ORVIA_PURCHASE_FORBIDDEN"?403:error?.code==="23505"?409:400,{error:missingDb?"La base de datos aún no está conectada.":messages[key]||"No se pudo procesar la compra."});
  }
 }
