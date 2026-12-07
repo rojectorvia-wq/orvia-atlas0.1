@@ -22,7 +22,7 @@ async function sql(strings, ...values) {
   if (statement.includes("INSERT INTO cash_closings")) return [{ id: "closing-a", cashDifferenceCop: 0 }];
   if (statement.includes("FROM agent_tasks t")) return [{ id: "task-a", agentId: "jote", agentName: "ORVIA JOTE", taskType: "analysis", status: "completed", message: "Revisar inventario", answer: "Revisar existencias", createdAt: "2026-12-06T10:00:00Z", updatedAt: "2026-12-06T10:01:00Z" }];
   if (statement.includes("FROM agent_tasks") && statement.includes("GROUP BY status")) return [{ status: "completed", total: 1 }];
-  if (statement.includes("FROM restaurant_members")) {
+  if (statement.includes("FROM restaurant_members") && !statement.includes("UPDATE operational_alerts")) {
     const role = memberships.get(`${values[0]}:${values[1]}`);
     return role ? [{ role }] : [];
   }
