@@ -7,13 +7,17 @@ const queryLog = [];
 async function sql(strings, ...values) {
   const statement = strings.join("?");
   queryLog.push({ statement, values });
-  if (statement.includes("FROM restaurant_members")) {
-    if (revokeDuringUpdate && statement.includes("WITH authorized AS MATERIALIZED")) {
+  if (statement.includes("WITH authorized AS MATERIALIZED") && statement.includes("UPDATE operational_alerts")) {
+    if (revokeDuringUpdate) {
       role = "staff";
       return [];
     }
-    return role ? [{ role }] : [];
+    return [{
+      id: "alert-a", status: "resolved", acknowledgedAt: null,
+      resolvedAt: "2026-12-07T12:00:00Z"
+    }];
   }
+  if (statement.includes("FROM restaurant_members")) return role ? [{ role }] : [];
   if (statement.includes("WITH current_access AS MATERIALIZED")) {
     return role === "owner" ? [{
       id: "alert-a", ruleKey: "CASH_VARIANCE", entityType: "cash_closing",
