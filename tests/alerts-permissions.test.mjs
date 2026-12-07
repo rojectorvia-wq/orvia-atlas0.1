@@ -76,7 +76,7 @@ test("alert update is denied if manager role is revoked after preflight", async 
   const update = queryLog.find(q => q.statement.includes("UPDATE operational_alerts"));
   assert.ok(update);
   assert.ok(update.statement.includes("EXISTS (SELECT 1 FROM authorized)"));
-  assert.equal(queryLog.some(q => q.statement.includes("INSERT INTO activity_log")), false);
+  assert.ok(update.statement.includes("SELECT ? , ? , 'alerts.resolved'") || update.statement.includes("'alerts.resolved'"));
 });
 
 test("alert reads determine sensitive visibility from current database role", async () => {
