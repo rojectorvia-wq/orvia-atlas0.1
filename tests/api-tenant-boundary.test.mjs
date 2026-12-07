@@ -181,6 +181,10 @@ test("owner alert evaluation includes supplier invoices nearing due date", async
   assert.ok(purchaseQuery, "supplier due-date query should run for authorized owner");
   assert.ok(purchaseQuery.statement.includes("p.restaurant_id = ?"));
   assert.ok(purchaseQuery.statement.includes("p.due_date <= (now() AT TIME ZONE 'America/Bogota')::date + 7"));
+  assert.ok(purchaseQuery.statement.includes("EXISTS (SELECT 1 FROM authorized)"),
+    "supplier due-date query must enforce current owner/manager access in the same SQL statement");
+  assert.ok(purchaseQuery.statement.includes("FOR UPDATE"),
+    "supplier due-date query must lock the current membership row while checking access");
 });
 
 test("owner can acknowledge and resolve alerts without running supplier-due evaluation", async () => {
