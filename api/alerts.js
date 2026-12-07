@@ -17,11 +17,16 @@ async function getAccess(sql, restaurantId, userId) {
   return rows[0] || null;
 }
 
-async function upsertAlert(sql, restaurantId, alert) {
-  return sql`INSERT INTO operational_alerts
+async function upsertAlert(sql, restaurantId, actorUserId, alert) {
+  return sql`WITH authorized AS MATERIALIZED (
+    SELECT 1 FROM restaurant_members WHERE restaurant_id = ${restaurantId}
+      AND clerk_user_id = ${actorUserId} AND role IN ('owner','manager') FOR UPDATE
+  )
+  INSERT INTO operational_alerts
     (restaurant_id, rule_key, entity_type, entity_id, severity, title, message, dedupe_key)
-    VALUES (${restaurantId}, ${alert.ruleKey}, ${alert.entityType}, ${alert.entityId},
-      ${alert.severity}, ${alert.title}, ${alert.message}, ${alert.dedupeKey})
+    SELECT ${restaurantId}, ${alert.ruleKey}, ${alert.entityType}, ${alert.entityId},
+      ${alert.severity}, ${alert.title}, ${alert.message}, ${alert.dedupeKey}
+    FROM authorized
     ON CONFLICT (restaurant_id, dedupe_key) DO UPDATE SET
       rule_key = EXCLUDED.rule_key,
       entity_type = EXCLUDED.entity_type,
@@ -140,9 +145,13 @@ export default async function handler(req, res) {
     ]);
 
     const [resolvedInventory, resolvedCash, resolvedSupplierPayables] = await Promise.all([
-      sql`UPDATE operational_alerts AS alert
+      sql`WITH authorized AS MATERIALIZED (
+        SELECT 1 FROM restaurant_members WHERE restaurant_id = ${restaurantId}
+          AND clerk_user_id = ${user.userId} AND role IN ('owner','manager') FOR UPDATE
+      )
+      UPDATE operational_alerts AS alert
         SET status = 'resolved', resolved_at = now(), updated_at = now()
-        WHERE alert.restaurant_id = ${restaurantId}
+        WHERE alert.restaurant_id = ${restaurantId} AND EXISTS (SELECT 1 FROM authorized)
           AND alert.entity_type = 'inventory_item'
           AND alert.status IN ('open','acknowledged')
           AND NOT EXISTS (
@@ -153,9 +162,13 @@ export default async function handler(req, res) {
               AND item.quantity <= item.minimum_quantity
           )
         RETURNING id`,
-      sql`UPDATE operational_alerts AS alert
+      sql`WITH authorized AS MATERIALIZED (
+        SELECT 1 FROM restaurant_members WHERE restaurant_id = ${restaurantId}
+          AND clerk_user_id = ${user.userId} AND role IN ('owner','manager') FOR UPDATE
+      )
+      UPDATE operational_alerts AS alert
         SET status = 'resolved', resolved_at = now(), updated_at = now()
-        WHERE alert.restaurant_id = ${restaurantId}
+        WHERE alert.restaurant_id = ${restaurantId} AND EXISTS (SELECT 1 FROM authorized)
           AND alert.entity_type = 'cash_closing'
           AND alert.status IN ('open','acknowledged')
           AND NOT EXISTS (
@@ -165,9 +178,13 @@ export default async function handler(req, res) {
               AND closing.cash_difference_cop <> 0
           )
         RETURNING id`,
-      sql`UPDATE operational_alerts AS alert
+      sql`WITH authorized AS MATERIALIZED (
+        SELECT 1 FROM restaurant_members WHERE restaurant_id = ${restaurantId}
+          AND clerk_user_id = ${user.userId} AND role IN ('owner','manager') FOR UPDATE
+      )
+      UPDATE operational_alerts AS alert
         SET status = 'resolved', resolved_at = now(), updated_at = now()
-        WHERE alert.restaurant_id = ${restaurantId}
+        WHERE alert.restaurant_id = ${restaurantId} AND EXISTS (SELECT 1 FROM authorized)
           AND alert.entity_type = 'supplier_purchase'
           AND alert.status IN ('open','acknowledged')
           AND NOT EXISTS (
@@ -184,7 +201,7 @@ export default async function handler(req, res) {
     const refreshed = [];
     for (const item of inventory) {
       const zero = Number(item.quantity) === 0;
-      const result = await upsertAlert(sql, restaurantId, {
+      const result = await upsertAlert(sql, restaurantId, user.userId, {
         ruleKey: zero ? "INVENTORY_ZERO" : "INVENTORY_LOW",
         entityType: "inventory_item", entityId: item.id,
         severity: zero ? "critical" : "warning",
@@ -198,7 +215,7 @@ export default async function handler(req, res) {
     }
 
     for (const closing of closings) {
-      const result = await upsertAlert(sql, restaurantId, {
+      const result = await upsertAlert(sql, restaurantId, user.userId, {
         ruleKey: "CASH_VARIANCE", entityType: "cash_closing", entityId: closing.id,
         severity: "warning", title: "Diferencia en cierre de caja",
         message: `Cierre ${closing.closingDate}: diferencia de ${closing.cashDifferenceCop} COP.`,
@@ -211,7 +228,7 @@ export default async function handler(req, res) {
       const overdue = Number(purchase.daysUntilDue) < 0;
       const amount = new Intl.NumberFormat("es-CO").format(Number(purchase.balanceCop));
       const invoice = purchase.invoiceNumber ? ` factura ${purchase.invoiceNumber}` : "";
-      const result = await upsertAlert(sql, restaurantId, {
+      const result = await upsertAlert(sql, restaurantId, user.userId, {
         ruleKey: "SUPPLIER_DUE", entityType: "supplier_purchase", entityId: purchase.id,
         severity: overdue ? "critical" : "warning",
         title: overdue ? "Factura de proveedor vencida" : "Factura próxima a vencer",
@@ -223,8 +240,12 @@ export default async function handler(req, res) {
       if (result[0]) refreshed.push(result[0].id);
     }
 
-    await sql`INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
-      VALUES (${restaurantId}, ${user.userId}, 'alerts.evaluated',
+    await sql`WITH authorized AS MATERIALIZED (
+      SELECT 1 FROM restaurant_members WHERE restaurant_id = ${restaurantId}
+        AND clerk_user_id = ${user.userId} AND role IN ('owner','manager') FOR UPDATE
+    )
+    INSERT INTO activity_log (restaurant_id, actor_user_id, event_type, detail)
+      SELECT ${restaurantId}, ${user.userId}, 'alerts.evaluated',
         ${JSON.stringify({
           evaluatedInventoryItems: inventory.length,
           cashClosingsWithVariance: closings.length,
@@ -232,7 +253,7 @@ export default async function handler(req, res) {
           automaticallyResolvedInventoryAlerts: resolvedInventory.length,
           automaticallyResolvedCashAlerts: resolvedCash.length,
           automaticallyResolvedSupplierAlerts: resolvedSupplierPayables.length
-        })}::jsonb)`;
+        })}::jsonb FROM authorized`;
 
     const alerts = await sql`SELECT id, rule_key AS "ruleKey", entity_type AS "entityType",
       entity_id AS "entityId", severity, status, title, message, detected_at AS "detectedAt"
