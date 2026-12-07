@@ -49,14 +49,20 @@ export default async function handler(req,res) {
       if(!access.length) return json(res,403,{error:"No tienes acceso a este restaurante."});
       if(!["owner","manager"].includes(access[0].role)) return json(res,403,{error:"Solo el propietario o un encargado puede gestionar proveedores."});
       const id=randomUUID();
-      const rows=await sql`WITH created AS (
+      const rows=await sql`WITH authorized AS MATERIALIZED (
+        SELECT 1 FROM restaurant_members
+        WHERE restaurant_id=${v.restaurantId} AND clerk_user_id=${user.userId}
+          AND role IN ('owner','manager') FOR UPDATE
+      ), created AS (
         INSERT INTO suppliers (id,restaurant_id,name,contact_name,phone,email,notes)
-        VALUES (${id},${v.restaurantId},${v.name},${v.contactName},${v.phone},${v.email},${v.notes})
+        SELECT ${id},${v.restaurantId},${v.name},${v.contactName},${v.phone},${v.email},${v.notes}
+        FROM authorized
         RETURNING id,name,contact_name AS "contactName",phone,email,notes,is_active AS "isActive"
       ), audit AS (
         INSERT INTO activity_log (restaurant_id,actor_user_id,event_type,detail)
         SELECT ${v.restaurantId},${user.userId},'supplier.created',jsonb_build_object('supplierId',id,'name',name) FROM created
       ) SELECT * FROM created`;
+      if(!rows.length) return json(res,403,{error:"Tu permiso para gestionar proveedores ya no está vigente."});
       return json(res,201,{supplier:rows[0]});
     }
     const parsed=updateSchema.safeParse(bodyOf(req));
@@ -65,7 +71,11 @@ export default async function handler(req,res) {
     const access=await sql`SELECT role FROM restaurant_members WHERE restaurant_id = ${v.restaurantId} AND clerk_user_id = ${user.userId} LIMIT 1`;
     if(!access.length) return json(res,403,{error:"No tienes acceso a este restaurante."});
     if(!["owner","manager"].includes(access[0].role)) return json(res,403,{error:"Solo el propietario o un encargado puede gestionar proveedores."});
-    const rows=await sql`WITH changed AS (
+    const rows=await sql`WITH authorized AS MATERIALIZED (
+      SELECT 1 FROM restaurant_members
+      WHERE restaurant_id=${v.restaurantId} AND clerk_user_id=${user.userId}
+        AND role IN ('owner','manager') FOR UPDATE
+    ), changed AS (
       UPDATE suppliers SET
         name=COALESCE(${v.name??null},name),
         contact_name=COALESCE(${v.contactName??null},contact_name),
@@ -75,12 +85,19 @@ export default async function handler(req,res) {
         is_active=COALESCE(${v.isActive??null},is_active),
         updated_at=now()
       WHERE id=${v.supplierId} AND restaurant_id=${v.restaurantId}
+        AND EXISTS (SELECT 1 FROM authorized)
       RETURNING id,name,contact_name AS "contactName",phone,email,notes,is_active AS "isActive"
     ), audit AS (
       INSERT INTO activity_log (restaurant_id,actor_user_id,event_type,detail)
       SELECT ${v.restaurantId},${user.userId},'supplier.updated',jsonb_build_object('supplierId',id) FROM changed
     ) SELECT * FROM changed`;
-    if(!rows.length) return json(res,404,{error:"Proveedor no encontrado."});
+    if(!rows.length) {
+      const current=await sql`SELECT role FROM restaurant_members
+        WHERE restaurant_id=${v.restaurantId} AND clerk_user_id=${user.userId} LIMIT 1`;
+      if(!current.length || !["owner","manager"].includes(current[0].role))
+        return json(res,403,{error:"Tu permiso para gestionar proveedores ya no está vigente."});
+      return json(res,404,{error:"Proveedor no encontrado."});
+    }
     return json(res,200,{supplier:rows[0]});
   } catch(error) {
     const missingDb=error?.message==="DATABASE_URL_NOT_CONFIGURED";
