@@ -52,6 +52,7 @@ async function sql(strings, ...values) {
   if (statement.includes("FROM operational_alerts")) return [];
   if (statement.includes("FROM cash_closings")) return [];
   if (statement.includes("UPDATE operational_alerts")) {
+    if (values.includes("44444444-4444-4444-8444-444444444444")) return [];
     if (alertPatchMode && statement.includes("RETURNING id, status")) {
       return [{
         id: "alert-a",
