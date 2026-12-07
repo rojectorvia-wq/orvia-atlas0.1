@@ -14,6 +14,8 @@ recipe_id="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 
 psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 <<SQL
 INSERT INTO restaurants(id,name) VALUES ('$restaurant_id','ORVIA PAYMENT CONCURRENCY TEST');
+INSERT INTO restaurant_members(restaurant_id,clerk_user_id,role)
+  VALUES ('$restaurant_id','test-owner','owner');
 INSERT INTO menu_items(id,restaurant_id,name,price_cop)
   VALUES ('$menu_id','$restaurant_id','Producto concurrencia',15000);
 INSERT INTO inventory_items(id,restaurant_id,name,unit,quantity)
