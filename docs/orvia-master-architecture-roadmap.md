@@ -1,4 +1,4 @@
-# ORVIA — Hoja de ruta de arquitectura (módulos 39–95)
+# ORVIA — Hoja de ruta de arquitectura (módulos 39–101)
 
 **Estado del documento:** ampliación de diseño conceptual.  
 **Proyecto piloto:** Los Originales.  
@@ -212,6 +212,28 @@ Funciones propuestas:
 - Aprobación humana antes de ejecutar acciones sensibles.
 
 Master Intelligence no es un permiso superior ni un agente con autoridad ilimitada. Es una capa de análisis y coordinación sometida a la Constitución de ORVIA.
+
+
+
+## Módulos 96–101: administración, incorporación y análisis
+
+### 96. ORVIA Smart Administration
+Centraliza la configuración administrativa de la empresa: datos generales, sucursales, usuarios, roles, horarios, preferencias, módulos habilitados, notificaciones y parámetros de suscripción. Cada cambio queda auditado y sujeto al permiso correspondiente. No permite que un administrador de una empresa acceda a otra.
+
+### 97. ORVIA Smart Onboarding
+Guía la puesta en marcha de un negocio mediante pasos verificables: creación de empresa, sucursales, productos, inventario inicial, usuarios, selección de módulos y tutoriales. Comprueba que la configuración mínima esté completa y señala pendientes antes de habilitar operaciones. No crea datos reales de forma silenciosa.
+
+### 98. ORVIA Smart Data Import
+Importa catálogos, inventarios, listas de proveedores y otros datos desde hojas de cálculo o archivos compatibles. Reconoce columnas, valida formatos, detecta duplicados y presenta una vista previa de los cambios. La persona autorizada confirma la importación; los errores se reportan sin ocultarlos.
+
+### 99. ORVIA Smart System Configuration
+Administra parámetros de módulos, automatizaciones, límites de uso, alertas, mantenimiento, versiones e integraciones. Registra quién cambió cada ajuste, valida dependencias y permite preparar una reversión. Los cambios de alto impacto requieren aprobación y pruebas previas.
+
+### 100. ORVIA System Intelligence Center
+Presenta el estado de módulos, APIs, base de datos, agentes, errores, rendimiento, seguridad, integraciones, versiones y mantenimiento. Utiliza estados claros: Operativo, Requiere atención, Detenido y En desarrollo. Diferencia problemas confirmados de señales que necesitan revisión.
+
+### 101. ORVIA Smart Reports
+Convierte datos autorizados del negocio en informes diarios, semanales y mensuales sobre ventas, gastos, resultados, inventario y operaciones. Compara períodos, destaca variaciones, presenta gráficos y permite exportar informes. Cada informe indica su periodo, fecha de actualización y fuentes utilizadas. Es de consulta y análisis: no modifica registros financieros ni inventario.
 
 ## Arquitectura transversal obligatoria
 
