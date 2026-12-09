@@ -1,4 +1,4 @@
-# ORVIA — Hoja de ruta de arquitectura (módulos 39–103)
+# ORVIA — Hoja de ruta de arquitectura (módulos 39–105)
 
 **Estado del documento:** ampliación de diseño conceptual.  
 **Proyecto piloto:** Los Originales.  
@@ -242,6 +242,14 @@ Centraliza solicitudes y autorizaciones para acciones sensibles, como pagos, com
 
 ### 103. ORVIA Smart Backup
 Planifica y supervisa copias de seguridad de los datos autorizados de cada empresa. Verifica finalización e integridad, conserva versiones según políticas definidas, registra fallos y muestra la fecha de la última copia válida. Permite ensayar restauraciones en entornos aislados y documenta las autorizaciones correspondientes. Una restauración nunca sobrescribe datos reales automáticamente; requiere validación y aprobación explícita.
+
+
+
+### 104. ORVIA Smart Security Center
+Supervisa señales de seguridad como inicios de sesión, sesiones, permisos, configuraciones, accesos inusuales e incidentes. Registra eventos relevantes, alerta a responsables autorizados y prepara informes con evidencia y recomendaciones. Distingue señales sospechosas de incidentes confirmados. No bloquea usuarios ni modifica permisos de forma irreversible sin autorización y controles de recuperación.
+
+### 105. ORVIA Smart Performance
+Mide tiempos de respuesta de APIs, consultas de base de datos, errores, uso de recursos y estabilidad por versión. Identifica procesos lentos y tendencias de degradación, prepara informes técnicos y recomienda optimizaciones. Compara resultados antes y después de cada cambio y exige pruebas de regresión en un entorno separado. No modifica infraestructura ni despliega cambios automáticamente.
 
 ## Arquitectura transversal obligatoria
 
