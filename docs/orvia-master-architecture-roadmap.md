@@ -1,4 +1,4 @@
-# ORVIA — Hoja de ruta de arquitectura (módulos 39–105)
+# ORVIA — Hoja de ruta de arquitectura (módulos 39–107)
 
 **Estado del documento:** ampliación de diseño conceptual.  
 **Proyecto piloto:** Los Originales.  
@@ -250,6 +250,14 @@ Supervisa señales de seguridad como inicios de sesión, sesiones, permisos, con
 
 ### 105. ORVIA Smart Performance
 Mide tiempos de respuesta de APIs, consultas de base de datos, errores, uso de recursos y estabilidad por versión. Identifica procesos lentos y tendencias de degradación, prepara informes técnicos y recomienda optimizaciones. Compara resultados antes y después de cada cambio y exige pruebas de regresión en un entorno separado. No modifica infraestructura ni despliega cambios automáticamente.
+
+
+
+### 106. ORVIA Smart User Experience
+Organiza la experiencia de uso según el rol y las tareas de cada usuario. Incluye navegación consistente, ayuda contextual, tutoriales, accesos frecuentes, mensajes de error comprensibles y adaptación a móvil, tableta y computador. Recoge señales de dificultad de uso para recomendar mejoras. La simplificación de la interfaz nunca elimina permisos, controles de seguridad ni confirmaciones obligatorias.
+
+### 107. ORVIA Smart Data Quality
+Evalúa la integridad, coherencia, actualidad y completitud de los datos de cada restaurante. Detecta duplicados, campos incompletos, relaciones inválidas e inconsistencias entre ventas, pagos e inventario. Genera informes y propone correcciones con trazabilidad. No elimina ni modifica automáticamente datos financieros u operativos; las correcciones relevantes requieren autorización y registro de auditoría.
 
 ## Arquitectura transversal obligatoria
 
