@@ -1,4 +1,4 @@
-# ORVIA — Hoja de ruta de arquitectura (módulos 39–110)
+# ORVIA — Hoja de ruta de arquitectura (módulos 39–112)
 
 **Estado del documento:** ampliación de diseño conceptual.  
 **Proyecto piloto:** Los Originales.  
@@ -271,6 +271,14 @@ Permite configurar idioma y formatos regionales por restaurante o usuario, comen
 
 ### 110. ORVIA Smart Integration Hub
 Centraliza las conexiones con servicios externos autorizados, como pagos, facturación y comunicación. Gestiona credenciales de forma segura, permisos mínimos, estado de conexión, errores de sincronización, auditoría y desconexión controlada. Cada integración debe probarse en Preview, aislar los datos por restaurante y contar con autorización antes de acceder a datos reales. No activa proveedores ni incurre en gastos automáticamente.
+
+
+
+### 111. ORVIA Smart Data Privacy
+Clasifica información pública, interna y confidencial, y aplica controles de acceso según rol, finalidad y necesidad. Limita el acceso de agentes y servicios externos, registra consultas y cambios sensibles, gestiona solicitudes de acceso y políticas de conservación, y facilita procesos autorizados de eliminación o anonimización. Detecta posibles exposiciones y genera informes. Todo tratamiento debe respetar la normativa aplicable y los derechos de las personas; ningún agente accede a datos privados por simple conveniencia.
+
+### 112. ORVIA Smart Business Continuity
+Define procesos esenciales, dependencias, responsables y procedimientos alternativos para mantener la operación ante interrupciones. Registra incidentes y duración, coordina tareas de recuperación, verifica el restablecimiento y documenta aprendizajes. Incluye simulaciones controladas en entornos aislados. Toda recuperación que afecte datos reales requiere validación y autorización; no puede sobrescribir información automáticamente.
 
 ## Arquitectura transversal obligatoria
 
