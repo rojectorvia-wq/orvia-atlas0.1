@@ -1,4 +1,4 @@
-# ORVIA — Hoja de ruta de arquitectura (módulos 39–108)
+# ORVIA — Hoja de ruta de arquitectura (módulos 39–110)
 
 **Estado del documento:** ampliación de diseño conceptual.  
 **Proyecto piloto:** Los Originales.  
@@ -263,6 +263,14 @@ Evalúa la integridad, coherencia, actualidad y completitud de los datos de cada
 
 ### 108. ORVIA Smart Offline
 Permite continuidad limitada durante interrupciones de conectividad. Detecta el estado de conexión, ofrece consulta de datos previamente autorizados y mantiene una cola local protegida para acciones expresamente admitidas. Al recuperar conexión, sincroniza con idempotencia, valida permisos y estado actual del servidor, detecta conflictos y presenta resultados de sincronización. Las operaciones financieras sensibles no se consideran confirmadas hasta que el servidor las valide. Los conflictos relevantes requieren revisión humana; nunca se duplican ventas ni pagos por una reconexión.
+
+
+
+### 109. ORVIA Smart Multi-Language
+Permite configurar idioma y formatos regionales por restaurante o usuario, comenzando con español y dejando preparada la expansión a otros idiomas. Gestiona traducciones de interfaz, menús y notificaciones, así como formatos de fecha, hora, moneda y números. Conserva los valores originales y separa la presentación localizada de los datos almacenados. Cambiar idioma o región nunca modifica importes, cantidades ni registros históricos.
+
+### 110. ORVIA Smart Integration Hub
+Centraliza las conexiones con servicios externos autorizados, como pagos, facturación y comunicación. Gestiona credenciales de forma segura, permisos mínimos, estado de conexión, errores de sincronización, auditoría y desconexión controlada. Cada integración debe probarse en Preview, aislar los datos por restaurante y contar con autorización antes de acceder a datos reales. No activa proveedores ni incurre en gastos automáticamente.
 
 ## Arquitectura transversal obligatoria
 
