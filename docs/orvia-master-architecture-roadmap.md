@@ -1,4 +1,4 @@
-# ORVIA — Hoja de ruta de arquitectura (módulos 39–112)
+# ORVIA — Hoja de ruta de arquitectura (módulos 39–114)
 
 **Estado del documento:** ampliación de diseño conceptual.  
 **Proyecto piloto:** Los Originales.  
@@ -279,6 +279,14 @@ Clasifica información pública, interna y confidencial, y aplica controles de a
 
 ### 112. ORVIA Smart Business Continuity
 Define procesos esenciales, dependencias, responsables y procedimientos alternativos para mantener la operación ante interrupciones. Registra incidentes y duración, coordina tareas de recuperación, verifica el restablecimiento y documenta aprendizajes. Incluye simulaciones controladas en entornos aislados. Toda recuperación que afecte datos reales requiere validación y autorización; no puede sobrescribir información automáticamente.
+
+
+
+### 113. ORVIA Smart Business Intelligence
+Convierte datos operativos y financieros autorizados en indicadores e informes útiles para la toma de decisiones. Analiza ventas, gastos, productos, tendencias, rentabilidad y resultados frente a objetivos. Presenta recomendaciones explicables, indica el origen y la fecha de los datos, y diferencia hechos, estimaciones y proyecciones. No presenta datos incompletos como resultados confirmados ni ejecuta decisiones empresariales automáticamente.
+
+### 114. ORVIA Smart Goals
+Permite definir objetivos empresariales medibles, responsables, plazos y tareas relacionadas. Da seguimiento a metas de ventas, ingresos, gastos, inventario y atención al cliente; mide avances solo cuando hay datos confiables, identifica retrasos y compara resultados con los objetivos establecidos. Recomienda ajustes cuando cambian las condiciones. Modificar metas o comprometer recursos requiere autorización.
 
 ## Arquitectura transversal obligatoria
 
