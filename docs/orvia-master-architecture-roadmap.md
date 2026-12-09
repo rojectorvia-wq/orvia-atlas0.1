@@ -1,4 +1,4 @@
-# ORVIA — Hoja de ruta de arquitectura (módulos 39–101)
+# ORVIA — Hoja de ruta de arquitectura (módulos 39–103)
 
 **Estado del documento:** ampliación de diseño conceptual.  
 **Proyecto piloto:** Los Originales.  
@@ -234,6 +234,14 @@ Presenta el estado de módulos, APIs, base de datos, agentes, errores, rendimien
 
 ### 101. ORVIA Smart Reports
 Convierte datos autorizados del negocio en informes diarios, semanales y mensuales sobre ventas, gastos, resultados, inventario y operaciones. Compara períodos, destaca variaciones, presenta gráficos y permite exportar informes. Cada informe indica su periodo, fecha de actualización y fuentes utilizadas. Es de consulta y análisis: no modifica registros financieros ni inventario.
+
+
+
+### 102. ORVIA Smart Approvals
+Centraliza solicitudes y autorizaciones para acciones sensibles, como pagos, compras, cambios de precios, publicaciones y modificaciones administrativas. Registra solicitante, alcance, importe o impacto, aprobador, fecha, decisión y motivo. Permite aprobar, rechazar o cancelar solicitudes y evita aprobaciones duplicadas. Verifica permisos vigentes justo antes de ejecutar la acción. Ningún agente puede aprobar su propia solicitud ni elevar sus permisos.
+
+### 103. ORVIA Smart Backup
+Planifica y supervisa copias de seguridad de los datos autorizados de cada empresa. Verifica finalización e integridad, conserva versiones según políticas definidas, registra fallos y muestra la fecha de la última copia válida. Permite ensayar restauraciones en entornos aislados y documenta las autorizaciones correspondientes. Una restauración nunca sobrescribe datos reales automáticamente; requiere validación y aprobación explícita.
 
 ## Arquitectura transversal obligatoria
 
