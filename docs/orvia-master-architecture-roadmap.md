@@ -1,4 +1,4 @@
-# ORVIA — Hoja de ruta de arquitectura (módulos 39–107)
+# ORVIA — Hoja de ruta de arquitectura (módulos 39–108)
 
 **Estado del documento:** ampliación de diseño conceptual.  
 **Proyecto piloto:** Los Originales.  
@@ -258,6 +258,11 @@ Organiza la experiencia de uso según el rol y las tareas de cada usuario. Inclu
 
 ### 107. ORVIA Smart Data Quality
 Evalúa la integridad, coherencia, actualidad y completitud de los datos de cada restaurante. Detecta duplicados, campos incompletos, relaciones inválidas e inconsistencias entre ventas, pagos e inventario. Genera informes y propone correcciones con trazabilidad. No elimina ni modifica automáticamente datos financieros u operativos; las correcciones relevantes requieren autorización y registro de auditoría.
+
+
+
+### 108. ORVIA Smart Offline
+Permite continuidad limitada durante interrupciones de conectividad. Detecta el estado de conexión, ofrece consulta de datos previamente autorizados y mantiene una cola local protegida para acciones expresamente admitidas. Al recuperar conexión, sincroniza con idempotencia, valida permisos y estado actual del servidor, detecta conflictos y presenta resultados de sincronización. Las operaciones financieras sensibles no se consideran confirmadas hasta que el servidor las valide. Los conflictos relevantes requieren revisión humana; nunca se duplican ventas ni pagos por una reconexión.
 
 ## Arquitectura transversal obligatoria
 
