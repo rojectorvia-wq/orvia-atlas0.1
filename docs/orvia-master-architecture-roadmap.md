@@ -1,4 +1,4 @@
-# ORVIA — Hoja de ruta de arquitectura (módulos 39–114)
+# ORVIA — Hoja de ruta de arquitectura (módulos 39–115)
 
 **Estado del documento:** ampliación de diseño conceptual.  
 **Proyecto piloto:** Los Originales.  
@@ -287,6 +287,11 @@ Convierte datos operativos y financieros autorizados en indicadores e informes �
 
 ### 114. ORVIA Smart Goals
 Permite definir objetivos empresariales medibles, responsables, plazos y tareas relacionadas. Da seguimiento a metas de ventas, ingresos, gastos, inventario y atención al cliente; mide avances solo cuando hay datos confiables, identifica retrasos y compara resultados con los objetivos establecidos. Recomienda ajustes cuando cambian las condiciones. Modificar metas o comprometer recursos requiere autorización.
+
+
+
+### 115. ORVIA Smart Learning
+Analiza resultados históricos y compara recomendaciones anteriores con sus resultados observados para identificar patrones y oportunidades de mejora. Puede incorporar correcciones autorizadas y evaluar cambios en modelos o reglas mediante conjuntos de prueba y métricas comparables. Mantiene historial de versiones, procedencia de datos, criterios de evaluación y posibilidad de reversión. Respeta privacidad y calidad de datos; no modifica por sí solo permisos, políticas críticas ni ejecuta acciones empresariales. Los cambios de modelos requieren revisión y aprobación antes de su uso.
 
 ## Arquitectura transversal obligatoria
 
