@@ -349,3 +349,224 @@ Antes de marcar un módulo como probado o aprobado:
 
 ---
 **Fin de la ampliación de hoja de ruta.** Este documento es planificación de producto y arquitectura; no certifica funciones operativas.
+
+
+## Módulos 116–172: catálogo ampliado y consolidación
+
+**Alcance de esta actualización:** se amplía el documento recuperado (que contenía los módulos 39–115) hasta el módulo 172. Los módulos 1–38 no estaban presentes en el archivo recuperado y quedan pendientes de recuperación desde su fuente original; no se reconstruyen por suposición.
+
+**Estado:** todos los módulos de esta sección son propuestas **Diseñadas**. Su inclusión no acredita implementación, pruebas ni disponibilidad en producción.
+
+### Módulos 116–124: decisiones, operación y relación con clientes
+
+### 116. ORVIA Smart Decision Center
+Reúne indicadores y evidencia autorizada para ayudar al propietario a comparar alternativas, riesgos y consecuencias. Registra la decisión humana, sus motivos y el resultado observado. No ejecuta decisiones sensibles.
+
+### 117. ORVIA Smart Forecasting
+Prepara previsiones de ventas, demanda, inventario y actividad con datos históricos. Expone supuestos, calidad de datos e incertidumbre y compara previsiones con resultados reales. Se consolida con Demand Intelligence (42) y Demand Forecasting (165).
+
+### 118. ORVIA Smart Task Management
+Organiza tareas, responsables, prioridades, fechas, dependencias y estados. Mantiene historial y permisos, y se integra con la cola de tareas de agentes sin conceder a los agentes autoridad adicional.
+
+### 119. ORVIA Smart Workforce
+Organiza roles, turnos, tareas y carga operativa con acceso restringido. Sus indicadores evalúan procesos y no deben convertirse en vigilancia personal ni decisiones laborales automáticas. Se consolida con Workforce Intelligence (43) y Staff Performance (158).
+
+### 120. ORVIA Smart Business Calendar
+Centraliza horarios, eventos, vencimientos, turnos, mantenimientos y fechas administrativas. Detecta conflictos y envía recordatorios según preferencias y permisos. Se integra con Smart Scheduling (58).
+
+### 121. ORVIA Smart Supplier Relations
+Conserva contactos, acuerdos, comunicaciones, incidencias y seguimiento de proveedores. Se integra con Supplier Intelligence (78) y Supplier Evaluation (163), sin duplicar el registro maestro de proveedores.
+
+### 122. ORVIA Smart Maintenance
+Programa revisiones, registra incidencias, reparaciones, responsables, costos y disponibilidad de equipos. Se conecta con Equipment Management (161) y el inventario de activos, usando un solo historial de mantenimiento.
+
+### 123. ORVIA Smart Marketing Campaigns
+Organiza campañas, objetivos, audiencias autorizadas, presupuestos, materiales, fechas y resultados. Exige consentimiento y aprobación antes de publicar o contactar clientes. Se consolida con Reputation, Communication y Marketing existentes.
+
+### 124. ORVIA Smart Customer Feedback
+Recoge y clasifica opiniones, quejas y sugerencias; permite asignar responsables y registrar respuestas y mejoras. Se consolida con Smart Feedback (94) y Reputation Intelligence (47).
+
+### Módulos 125–136: calidad, pedidos, control y finanzas
+
+### 125. ORVIA Smart Product Quality
+Registra estándares, controles, incidencias y resultados de calidad por producto o proceso. Permite identificar patrones y acciones correctivas verificables. Se integra con Smart Quality (62).
+
+### 126. ORVIA Smart Menu Optimization
+Analiza popularidad, costos, margen y disponibilidad para recomendar ajustes al menú. Se consolida con Menu Engineering (40), Smart Pricing (39) y Digital Menu (152).
+
+### 127. ORVIA Smart Order Intelligence
+Analiza pedidos, tiempos, estados, errores y cumplimiento. Usa el registro único de pedidos y se integra con Smart Logistics (46) y Order Tracking (156).
+
+### 128. ORVIA Smart Business Alerts
+Centraliza alertas de operación, inventario, finanzas y seguridad, con prioridad, responsable, estado y auditoría. Se consolida con Smart Notifications (81), incidentes (91) y alertas ya existentes en el código.
+
+### 129. ORVIA Smart Audit Intelligence
+Facilita búsquedas y análisis de registros de auditoría, cambios, aprobaciones y eventos. Conserva procedencia y no permite alterar ni borrar evidencias para ocultar actividad. Se integra con Self-Audit (75) y la auditoría transversal.
+
+### 130. ORVIA Smart Business Score
+Presenta indicadores separados por área, con fórmulas, fuentes, fecha y calidad de datos. No reduce la salud del negocio a una puntuación opaca ni compara empresas sin autorización. Se consolida con Business Health (55) y Business Benchmark (89).
+
+### 131. ORVIA Smart Profitability
+Analiza ingresos, costos directos e indirectos, márgenes y rentabilidad por producto o período. Evita duplicar asientos y movimientos existentes; explica datos faltantes y supuestos. Se integra con Smart Pricing (39), Cost Control (76) y Business Intelligence (113).
+
+### 132. ORVIA Smart Business Recommendations
+Genera recomendaciones explicables a partir de evidencia autorizada, impacto estimado, incertidumbre y riesgos. Registra aceptación o rechazo y resultados. Se integra con Master Intelligence (95) y Decision Center (116), sin ejecutar acciones sensibles.
+
+### 133. ORVIA Smart Franchise Management
+Organiza información y controles para modelos de franquicia: unidades, estándares, documentos, indicadores y permisos. Mantiene separación estricta entre empresas y sucursales; no comparte información privada por defecto. Se relaciona con Multi-Branch (51/169) y Compliance (67/167).
+
+### 134. ORVIA Smart Goals Tracking
+Da seguimiento a objetivos, responsables, indicadores, plazos y evidencias de avance. Se consolida con Smart Goals (114) y Goals Optimization (172).
+
+### 135. ORVIA Smart Financial Risk
+Identifica exposición a liquidez, concentración de proveedores, costos variables, cuentas pendientes y desviaciones presupuestarias. Presenta escenarios y mitigaciones sin prometer resultados ni ejecutar movimientos financieros.
+
+### 136. ORVIA Smart Business Documentation
+Organiza documentos administrativos y operativos con categorías, versiones, vencimientos, permisos y trazabilidad. Se consolida con Knowledge Base (45), Smart Documents (57) y el módulo 162.
+
+### Módulos 137–146: análisis, recursos y evolución del sistema
+
+### 137. ORVIA Smart Market Intelligence
+Analiza información de mercado obtenida legalmente, con fuentes y fechas verificables. Distingue datos externos, estimaciones e hipótesis; no utiliza datos privados de competidores.
+
+### 138. ORVIA Smart Business Experiments
+Permite definir hipótesis, métricas, duración, grupos y criterios de éxito para pruebas controladas. Separa resultados experimentales de operaciones reales y exige autorización antes de cualquier cambio comercial.
+
+### 139. ORVIA Smart Resource Allocation
+Analiza capacidad, disponibilidad, costos y prioridades para recomendar asignación de recursos. No modifica turnos, compras ni presupuestos automáticamente. Se integra con Resource Intelligence (64) y Capacity Planning (87).
+
+### 140. ORVIA Smart Business Monitoring
+Presenta indicadores y eventos relevantes del negocio, con filtros por período y área. Se consolida con Business Health (55), Real-Time Intelligence (61) y System Intelligence Center (100).
+
+### 141. ORVIA Smart Customization
+Permite configurar paneles, preferencias, accesos rápidos y parámetros permitidos por rol. Conserva valores predeterminados seguros y no permite personalizaciones que eludan permisos o controles.
+
+### 142. ORVIA Smart System Updates
+Organiza versiones, notas de cambio, compatibilidad, pruebas, aprobaciones y reversión. Los cambios se validan en entornos separados; no se actualiza producción automáticamente.
+
+### 143. ORVIA Smart Data Portability
+Permite exportar datos de una empresa en formatos documentados, respetando identidad, permisos, privacidad y límites legales. Registra quién solicitó y autorizó la exportación y evita exponer datos de otros tenants.
+
+### 144. ORVIA Smart System Diagnostics
+Reúne diagnósticos de APIs, base de datos, integraciones, agentes, colas y errores para facilitar la investigación técnica. Se consolida con System Intelligence Center (100), Performance (105) e Incident Response (91).
+
+### 145. ORVIA Smart Industry Adaptation
+Permite configurar procesos, vocabulario, indicadores y plantillas por sector. Las adaptaciones legales, fiscales y regulatorias requieren fuentes oficiales y validación competente.
+
+### 146. ORVIA Smart Subscription Management
+Administra planes, límites, períodos, estado de suscripción y registros de facturación del servicio ORVIA. No realiza cobros ni cambia de plan sin autorización explícita y confirmación del proveedor correspondiente.
+
+### Módulos 147–158: fiabilidad, experiencia y atención
+
+### 147. ORVIA Smart Service Reliability
+Mide disponibilidad, errores, latencia e incidentes por servicio y versión. Expone períodos de medición y límites conocidos. Se integra con Performance (105), Diagnostics (144) y Business Continuity (112).
+
+### 148. ORVIA Smart Customer Portal
+Ofrece a clientes acceso restringido a menú, productos, pedidos, estados, información y comentarios propios. Valida todas las operaciones en el servidor y evita acceso a datos de otros clientes.
+
+### 149. ORVIA Smart Customer Communication
+Centraliza comunicaciones autorizadas, plantillas, actualizaciones de pedidos, preguntas frecuentes y escalamiento humano. Respeta consentimiento, privacidad y límites de cada canal. Se consolida con Smart Communication (66) y Smart Support (56/157).
+
+### 150. ORVIA Smart Customer Loyalty
+Administra programas voluntarios de puntos, beneficios y recompensas con reglas transparentes, historial y controles contra duplicados. Se consolida con Customer Loyalty (41).
+
+### 151. ORVIA Smart Customer Insights
+Analiza tendencias de compra, productos solicitados, frecuencia y resultados de promociones con datos legítimos y mínimos. Evita inferencias sensibles y permite explicar fuentes y límites del análisis.
+
+### 152. ORVIA Smart Digital Menu
+Administra categorías, productos, descripciones, imágenes, precios autorizados, disponibilidad, opciones y presentación mediante QR. Los cambios se publican solo tras validación y aprobación; se consolida con menú y catálogo existentes.
+
+### 153. ORVIA Smart Reservations
+Gestiona solicitudes de reserva, disponibilidad, horarios, tamaño del grupo, confirmaciones, cambios y cancelaciones. La confirmación requiere validación de capacidad en el servidor. Es una capacidad operativa que puede añadirse al calendario y al sistema de pedidos, no necesariamente un servicio independiente.
+
+### 154. ORVIA Smart Queue Management
+Organiza turnos y filas, estados de atención, estimaciones y cancelaciones. Mantiene reglas transparentes de orden y presenta los tiempos como estimaciones. Se integra con pedidos, portal y capacidad operativa.
+
+### 155. ORVIA Smart Delivery Management
+Gestiona pedidos para entrega, direcciones, responsables autorizados, estados, incidencias y tiempos estimados. Se consolida con Smart Logistics (46); no crea un segundo registro de pedidos.
+
+### 156. ORVIA Smart Order Tracking
+Muestra al cliente y al personal autorizado el estado de un pedido y su historial. El cliente solo consulta pedidos propios. Se integra con el registro único de pedidos y Smart Logistics (46/155).
+
+### 157. ORVIA Smart Customer Support
+Registra solicitudes, clasifica casos, responde preguntas frecuentes autorizadas y escala a una persona cuando sea necesario. Se consolida con Smart Support (56) y Customer Communication (66/149).
+
+### 158. ORVIA Smart Staff Performance
+Presenta indicadores operativos relacionados con tareas y procesos, con contexto y permisos. No utiliza métricas aisladas para sancionar ni realiza decisiones laborales automáticas. Se integra con Workforce (43/119) y Task Management (118).
+
+### Módulos 159–168: recursos, proveedores, seguridad y accesibilidad
+
+### 159. ORVIA Smart Waste Management
+Registra desperdicios, motivos, cantidades y costos estimados para identificar pérdidas. Se consolida con Smart Waste (48), inventario y costos; no crea un libro de existencias paralelo.
+
+### 160. ORVIA Smart Energy Management
+Registra lecturas y costos energéticos, compara períodos e identifica variaciones. Las recomendaciones se basan en datos disponibles; no controla equipos ni instalaciones. Se integra con Sustainability (53).
+
+### 161. ORVIA Smart Equipment Management
+Mantiene un registro de equipos, estado, adquisición, disponibilidad y reparaciones. Se consolida con Maintenance (122) y Resource Intelligence (64).
+
+### 162. ORVIA Smart Business Documents
+Organiza facturas, comprobantes, acuerdos y documentos del negocio con permisos y versiones. Se consolida con Smart Documents (57), Knowledge Base (45) y Documentation (136).
+
+### 163. ORVIA Smart Supplier Evaluation
+Compara proveedores según precios, calidad registrada, entregas e incidencias. Presenta criterios y fuentes; la selección y las compras requieren decisión autorizada. Se integra con Supplier Intelligence (78) y Supplier Relations (121).
+
+### 164. ORVIA Smart Business Simulator
+Permite simular precios, costos, ventas, promociones y compras en un entorno aislado. Los escenarios no modifican datos reales. Se consolida con Business Simulator (49) y Digital Twin (60).
+
+### 165. ORVIA Smart Demand Forecasting
+Estima demanda y necesidades de inventario, comunica incertidumbre y compara predicciones con resultados. Se consolida con Demand Intelligence (42) y Forecasting (117).
+
+### 166. ORVIA Smart Fraud Detection
+Detecta anomalías, duplicados, diferencias y accesos inusuales para revisión. Una señal no demuestra fraude ni autoriza acusaciones o bloqueos automáticos. Se consolida con Fraud & Anomaly Detection (44), Security Center (104) y Audit Intelligence (129).
+
+### 167. ORVIA Smart Compliance
+Organiza requisitos, obligaciones, documentos, vencimientos y evidencias con fuentes verificables. No garantiza cumplimiento ni sustituye asesoría profesional. Se consolida con Smart Compliance (67).
+
+### 168. ORVIA Smart Accessibility
+Incluye navegación por teclado, contraste, texto ajustable, etiquetas, lectores de pantalla y mensajes comprensibles. Se consolida con Smart Accessibility (93) y debe tratarse como criterio transversal de aceptación de toda interfaz.
+
+### Módulos 169–172: escala, comparación e informes
+
+### 169. ORVIA Smart Multi-Branch Management
+Administra sucursales con datos, inventarios, usuarios y permisos separados y permite informes consolidados. Se consolida con Multi-Branch Management (51); no crea una segunda arquitectura multiempresa.
+
+### 170. ORVIA Smart Business Benchmarking
+Compara resultados con objetivos propios y referencias externas legítimas, agregadas y verificables. Expone metodología y límites. Se consolida con Business Comparison (84) y Business Benchmark (89).
+
+### 171. ORVIA Smart Business Intelligence Reports
+Genera informes diarios, semanales y mensuales a partir de datos autorizados, indicando fuentes y fechas. Se consolida con Smart Reports (101), Business Intelligence (113) y Executive Intelligence (74).
+
+### 172. ORVIA Smart Business Goals Optimization
+Ayuda a revisar objetivos, indicadores, plazos y avances y recomienda ajustes explicables. Se consolida con Smart Goals (114) y Goals Tracking (134); los cambios de metas y compromisos de recursos requieren aprobación.
+
+## Consolidación arquitectónica de los módulos 116–172
+
+Los números 116–172 se conservan como historial del catálogo de ideas, pero **no representan 57 subsistemas independientes**. Para evitar duplicación, las capacidades se incorporarán a dominios compartidos:
+
+1. **Pedidos y atención:** pedidos, reservas, filas, domicilios, seguimiento, portal, comunicación y soporte (127, 148–149, 153–157).
+2. **Inventario, productos y recursos:** calidad, menú, desperdicio, energía, equipos y capacidad (125–126, 139, 159–161).
+3. **Finanzas y proveedores:** rentabilidad, riesgo financiero, evaluación y relación con proveedores (121, 131, 135, 163).
+4. **Inteligencia y planificación:** decisiones, previsiones, simulación, insights, comparaciones, informes y objetivos (116–117, 130, 132, 137–138, 140, 151, 164–165, 170–172).
+5. **Personas y trabajo:** tareas, calendario, fuerza laboral y métricas operativas (118–120, 158).
+6. **Gobierno, seguridad y cumplimiento:** alertas, auditoría, franquicias, actualizaciones, portabilidad, diagnósticos, fraude y cumplimiento (128–129, 133, 142–146, 166–167).
+7. **Documentos y conocimiento:** documentación y gestión de archivos empresariales (136, 162).
+8. **Experiencia transversal:** accesibilidad, personalización y fidelización (141, 150, 168).
+9. **Operación técnica:** fiabilidad, suscripciones y adaptación sectorial (145–147).
+
+### Decisiones de consolidación
+
+- Mantener un único catálogo de productos, inventario, pedidos, pagos, proveedores y documentos.
+- Mantener un único sistema de alertas, auditoría, tareas, calendario, informes y aprobaciones.
+- Reservas y filas serán capacidades de atención que reutilizan disponibilidad y capacidad; no sistemas aislados.
+- Domicilios y seguimiento reutilizarán el mismo pedido y sus estados.
+- Los módulos de IA analizarán datos autorizados y recomendarán; no reciben privilegios de ejecución por existir en el catálogo.
+- Accesibilidad, privacidad, aislamiento multiempresa, auditoría e idempotencia son requisitos transversales, no complementos opcionales.
+
+## Estado de esta revisión
+
+- Documento recuperado antes de esta actualización: módulos 39–115.
+- Módulos añadidos en esta actualización: 116–172.
+- Módulos 1–38: no incluidos en el archivo recuperado; requieren recuperar su fuente original antes de declararlos consolidados.
+- No se ha marcado ningún módulo nuevo como programado, probado o aprobado para producción.
+- Esta actualización modifica únicamente la documentación de arquitectura en la rama indicada. No ejecuta migraciones, no cambia Neon ni Vercel, no activa proveedores o agentes y no fusiona el pull request.
