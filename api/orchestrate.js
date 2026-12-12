@@ -4,6 +4,7 @@ import { db } from "./_lib/db.js";
 import { json, methodNotAllowed } from "./_lib/http.js";
 import { researchWeb } from "./_lib/research.js";
 import { buildOrderContext } from "./_lib/order-context.mjs";
+import { buildRestaurantSnapshot } from "./_lib/restaurant-context.mjs";
 import { createModelBudget } from "./_lib/model-budget.mjs";
 import { createModelUsageLedger, normalizeModelUsage } from "./_lib/model-usage.mjs";
 import { ORVIA_AGENTS, buildCorePolicy, selectSpecialists } from "./_lib/orvia-core.mjs";
@@ -14,6 +15,14 @@ const MAX_MESSAGE = 1200;
 const MAX_OUTPUT_TOKENS = 520;
 const RATE_LIMIT = 2;
 const WINDOW_MINUTES = 10;
+
+async function optionalRows(query) {
+  try { return { rows: await query, available: true }; }
+  catch (error) {
+    if (error?.code === "42P01") return { rows: [], available: false };
+    throw error;
+  }
+}
 
 function knowledgeQuery(message) {
   const terms = String(message || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]{4,}/g) || [];
@@ -115,6 +124,15 @@ export default async function handler(req, res) {
   if (!restaurantId || restaurantId.length > 80) return json(res, 400, { error: "Selecciona un restaurante válido." });
   if (!message || message.length > MAX_MESSAGE) return json(res, 400, { error: `Escribe una solicitud de 1 a ${MAX_MESSAGE} caracteres.` });
 
+  // Fail closed: this orchestration route can issue several billable calls
+  // but currently relies only on an in-memory budget. Keep it disabled until
+  // every model invocation uses the durable PostgreSQL reservation lifecycle.
+  return json(res, 503, {
+    code: "AI_COST_RESERVATION_NOT_CONNECTED",
+    error: "La coordinación inteligente está pausada hasta conectar el control durable de costes.",
+    actionsExecuted: false
+  });
+
   const token = await gatewayToken();
   const model = process.env.AI_GATEWAY_MODEL || "";
   const modelBudget = createModelBudget();
@@ -131,8 +149,36 @@ export default async function handler(req, res) {
     if (!access.length) return json(res, 403, { error: "No tienes acceso a este restaurante." });
 
     const summaryRows = await sql`SELECT status, count(*)::int AS total, COALESCE(sum(amount_cop) FILTER (WHERE status = 'Entregado'),0)::bigint AS delivered_cop FROM orders WHERE restaurant_id = ${restaurantId} GROUP BY status ORDER BY status`;
-    // `items` is currently free text. Never send it or customer fields to a model.
-    const snapshot = buildOrderContext(summaryRows);
+    // Order item descriptions and customer fields are free text/PII; send only aggregates.
+    const [menuResult, inventoryResult, financeResult, closingResult] = await Promise.all([
+      optionalRows(sql`SELECT name, description, price_cop AS "priceCop", is_active AS "isActive"
+        FROM menu_items WHERE restaurant_id = ${restaurantId}
+        ORDER BY is_active DESC, name ASC LIMIT 80`),
+      optionalRows(sql`SELECT name, unit, quantity, minimum_quantity AS "minimumQuantity",
+        (quantity <= minimum_quantity) AS "lowStock"
+        FROM inventory_items WHERE restaurant_id = ${restaurantId} AND is_active = TRUE
+        ORDER BY (quantity <= minimum_quantity) DESC, name ASC LIMIT 100`),
+      optionalRows(sql`SELECT
+        COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'income' AND (occurred_at AT TIME ZONE 'America/Bogota')::date = (now() AT TIME ZONE 'America/Bogota')::date), 0)::bigint AS "todayIncomeCop",
+        COALESCE(SUM(amount_cop) FILTER (WHERE transaction_type = 'expense' AND (occurred_at AT TIME ZONE 'America/Bogota')::date = (now() AT TIME ZONE 'America/Bogota')::date), 0)::bigint AS "todayExpenseCop"
+        FROM financial_transactions WHERE restaurant_id = ${restaurantId}`),
+      optionalRows(sql`SELECT closing_date AS "closingDate", expected_cash_cop AS "expectedCashCop",
+        counted_cash_cop AS "countedCashCop", cash_difference_cop AS "differenceCop"
+        FROM cash_closings WHERE restaurant_id = ${restaurantId}
+        ORDER BY closing_date DESC LIMIT 1`)
+    ]);
+    const snapshot = buildRestaurantSnapshot({
+      orderSummary: buildOrderContext(summaryRows),
+      menuItems: menuResult.rows,
+      inventoryItems: inventoryResult.rows,
+      financeSummary: financeResult.rows[0] || {},
+      latestClosing: closingResult.rows[0] || null,
+      availability: {
+        menu: menuResult.available,
+        inventory: inventoryResult.available,
+        finance: financeResult.available
+      }
+    });
 
     let priorKnowledge = [];
     const tsQuery = knowledgeQuery(message);

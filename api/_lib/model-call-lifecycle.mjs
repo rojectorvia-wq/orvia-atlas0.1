@@ -48,6 +48,9 @@ export async function executeReservedModelCall({
   if (typeof restaurantId !== "string" || restaurantId.trim() === "") {
     throw new TypeError("restaurantId is required");
   }
+  if (!reservationInput || reservationInput.restaurantId !== restaurantId) {
+    throw new TypeError("reservationInput.restaurantId must match restaurantId");
+  }
 
   // No provider call can occur unless this transaction-authoritative gate allows it.
   const reservationResult = await reservationService.reserve(reservationInput);
@@ -62,11 +65,13 @@ export async function executeReservedModelCall({
 
   const reservationId = reservationResult.reservation?.id;
   if (typeof reservationId !== "string" || reservationId.trim() === "") {
-    // A malformed success response must fail closed before provider invocation.
+    // Without an identifier, cleanup cannot be safely scoped to this tenant.
+    // Fail closed and require operator review; never call the provider.
     return {
       status: "reservation_invalid",
       reason: "RESERVATION_ID_MISSING",
-      providerInvoked: false
+      providerInvoked: false,
+      requiresOperatorReview: true
     };
   }
 
